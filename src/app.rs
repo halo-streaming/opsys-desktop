@@ -1,0 +1,183 @@
+use crate::models::{BackendEvent, ChatMessage, StreamVisibility, TrackId, UiCommand, VideoTrack};
+use crate::ui;
+use eframe::egui;
+use std::collections::HashMap;
+use std::sync::mpsc::{Receiver, Sender};
+
+pub enum Screen {
+    Home,
+    ViewerSetup {
+        ticket_input: String,
+        viewer_name_hint: String,
+        connecting: bool,
+        error_popup: Option<String>,
+    },
+    ViewerLive {
+        selected_track: Option<TrackId>,
+        tracks: HashMap<TrackId, VideoTrack>,
+        textures: HashMap<TrackId, egui::TextureHandle>,
+        chat: Vec<ChatMessage>,
+        chat_draft: String,
+    },
+    StreamerSetup {
+        visibility: StreamVisibility,
+        available_devices: Vec<(String, bool)>,
+    },
+    StreamerLive {
+        visibility: StreamVisibility,
+        ticket: String,
+        selected_track: Option<TrackId>,
+        tracks: HashMap<TrackId, VideoTrack>,
+        textures: HashMap<TrackId, egui::TextureHandle>,
+        chat: Vec<ChatMessage>,
+        chat_draft: String,
+    },
+}
+
+pub struct OpsysApp {
+    pub screen: Screen,
+    pub cmd_tx: Sender<UiCommand>,
+    pub event_rx: Receiver<BackendEvent>,
+}
+
+
+impl OpsysApp {
+    pub fn new(cmd_tx: Sender<UiCommand>, event_rx: Receiver<BackendEvent>) -> Self {
+        Self {
+            screen: Screen::Home,
+            cmd_tx,
+            event_rx,
+        }
+    }
+
+    fn process_backend_events(&mut self, ctx: &egui::Context) {
+        while let Ok(event) = self.event_rx.try_recv() {
+            match event {
+                BackendEvent::ConnectionFailed { reason } => {
+                    if let Screen::ViewerSetup {
+                        connecting,
+                        error_popup,
+                        ..
+                    } = &mut self.screen
+                    {
+                        *connecting = false;
+                        *error_popup = Some(reason);
+                    }
+                }
+                BackendEvent::ViewerConnected { initial_tracks } => {
+                    let first_id = initial_tracks.first().map(|t| t.id.clone());
+                    let mut tracks = HashMap::new();
+                    let mut textures = HashMap::new();
+                    for t in initial_tracks {
+                        textures.insert(t.id.clone(), upload_track_texture(ctx, &t));
+                        tracks.insert(t.id.clone(), t);
+                    }
+                    self.screen = Screen::ViewerLive {
+                        selected_track: first_id,
+                        tracks,
+                        textures,
+                        chat: vec![],
+                        chat_draft: String::new(),
+                    };
+                }
+                BackendEvent::StreamStarted {
+                    ticket,
+                    active_tracks,
+                } => {
+                    let visibility = match &self.screen {
+                        Screen::StreamerSetup { visibility, .. } => visibility.clone(),
+                        _ => StreamVisibility::Private,
+                    };
+                    let first_id = active_tracks.first().map(|t| t.id.clone());
+                    let mut tracks = HashMap::new();
+                    let mut textures = HashMap::new();
+                    for t in active_tracks {
+                        textures.insert(t.id.clone(), upload_track_texture(ctx, &t));
+                        tracks.insert(t.id.clone(), t);
+                    }
+                    self.screen = Screen::StreamerLive {
+                        visibility,
+                        ticket,
+                        selected_track: first_id,
+                        tracks,
+                        textures,
+                        chat: vec![],
+                        chat_draft: String::new(),
+                    };
+                }
+                BackendEvent::TrackUpdated(track) => {
+                    let tex = upload_track_texture(ctx, &track);
+                    match &mut self.screen {
+                        Screen::ViewerLive {
+                            tracks, textures, ..
+                        }
+                        | Screen::StreamerLive {
+                            tracks, textures, ..
+                        } => {
+                            textures.insert(track.id.clone(), tex);
+                            tracks.insert(track.id.clone(), track);
+                        }
+                        _ => {}
+                    }
+                }
+                BackendEvent::TrackRemoved(id) => match &mut self.screen {
+                    Screen::ViewerLive {
+                        tracks, textures, ..
+                    }
+                    | Screen::StreamerLive {
+                        tracks, textures, ..
+                    } => {
+                        tracks.remove(&id);
+                        textures.remove(&id);
+                    }
+                    _ => {}
+                },
+                BackendEvent::ChatReceived(msg) => match &mut self.screen {
+                    Screen::ViewerLive { chat, .. } | Screen::StreamerLive { chat, .. } => {
+                        chat.push(msg);
+                    }
+                    _ => {}
+                },
+                BackendEvent::StreamEnded { reason } => {
+                    self.screen = Screen::ViewerSetup {
+                        ticket_input: String::new(),
+                        viewer_name_hint: String::new(),
+                        connecting: false,
+                        error_popup: Some(reason),
+                    };
+                }
+            }
+        }
+    }
+}
+
+fn upload_track_texture(ctx: &egui::Context, track: &VideoTrack) -> egui::TextureHandle {
+    let image = egui::ColorImage::from_rgba_unmultiplied([track.width, track.height], &track.rgba);
+    ctx.load_texture(&track.id.0, image, egui::TextureOptions::LINEAR)
+}
+
+impl eframe::App for OpsysApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.process_backend_events(ctx);
+
+        match &mut self.screen {
+            Screen::Home => {
+                if let Some(next_screen) = ui::home::render(ctx) {
+                    self.screen = next_screen;
+                }
+            }
+            Screen::ViewerSetup { .. } => {
+                ui::viewer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+            }
+            Screen::ViewerLive { .. } => {
+                ui::viewer::render_live(ctx, &mut self.screen, &self.cmd_tx);
+            }
+            Screen::StreamerSetup { .. } => {
+                ui::streamer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+            }
+            Screen::StreamerLive { .. } => {
+                ui::streamer::render_live(ctx, &mut self.screen, &self.cmd_tx);
+            }
+        }
+    }
+}
