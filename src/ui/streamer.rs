@@ -22,7 +22,6 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                 let avail_h = ui.available_height();
                 let card_w = (avail_w - 32.0).clamp(260.0, 480.0);
 
-                // Centrage vertical de la carte dans l'espace disponible
                 let est_card_h = 360.0;
                 let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
 
@@ -30,6 +29,12 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                     ui.add_space(top_space);
                     ui.allocate_ui(egui::vec2(card_w, 0.0), |ui| {
                         theme::card_frame().show(ui, |ui| {
+                            ui.label(
+                                RichText::new("STREAMER")
+                                    .size(12.0)
+                                    .strong()
+                                    .color(theme::HALO_ORANGE),
+                            );
                             ui.label(
                                 RichText::new("Configurer votre stream")
                                     .size(22.0)
@@ -74,7 +79,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                     !selected.is_empty(),
                                     theme::primary_button(
                                         "▶ Commencer le stream",
-                                        theme::ACCENT_STREAM,
+                                        theme::HALO_ORANGE,
                                         egui::vec2(ui.available_width(), 44.0),
                                     ),
                                 )
@@ -117,15 +122,15 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
             ui.horizontal_wrapped(|ui| {
                 match visibility {
                     StreamVisibility::Private => {
-                        theme::status_badge(ui, "🔒 PRIVÉ", theme::ACCENT_PRIMARY)
+                        theme::status_badge(ui, "🔒 PRIVÉ", theme::HALO_AMBER)
                     }
                     StreamVisibility::Public => {
-                        theme::status_badge(ui, "🌍 PUBLIC", theme::ACCENT_STREAM)
+                        theme::status_badge(ui, "🌍 PUBLIC", theme::HALO_ORANGE)
                     }
                 }
 
                 ui.label(RichText::new("Ticket :").color(theme::TEXT_MUTED));
-                ui.monospace(ticket.as_str());
+                ui.monospace(RichText::new(ticket.as_str()).color(theme::HALO_GLOW));
 
                 if ui.button("📋 Copier").clicked() {
                     ctx.copy_text(ticket.clone());

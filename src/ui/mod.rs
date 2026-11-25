@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Margin, RichText, Rounding, Stroke};
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 
-/// Panneau de tchat responsive (latéral ou inférieur selon la largeur de fenêtre)
+/// Panneau de tchat responsive aux couleurs HALO
 pub fn render_chat_panel(
     ui: &mut egui::Ui,
     chat: &[ChatMessage],
@@ -38,15 +38,24 @@ pub fn render_chat_panel(
                 );
             }
             for msg in chat {
-                let bubble_bg = if msg.is_self {
-                    theme::ACCENT_PRIMARY.linear_multiply(0.22)
+                let (bubble_bg, bubble_stroke, author_color) = if msg.is_self {
+                    (
+                        theme::HALO_ORANGE.linear_multiply(0.18),
+                        Stroke::new(1.0_f32, theme::HALO_ORANGE.linear_multiply(0.55)),
+                        theme::HALO_GLOW,
+                    )
                 } else {
-                    theme::BG_ELEVATED
+                    (
+                        theme::BG_ELEVATED,
+                        Stroke::new(1.0_f32, theme::BORDER_SUBTLE),
+                        theme::HALO_AMBER,
+                    )
                 };
 
                 egui::Frame::none()
                     .fill(bubble_bg)
-                    .rounding(Rounding::same(8.0))
+                    .stroke(bubble_stroke)
+                    .rounding(Rounding::same(10.0))
                     .inner_margin(Margin::symmetric(10.0, 6.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -54,7 +63,7 @@ pub fn render_chat_panel(
                             RichText::new(&msg.author)
                                 .size(11.5)
                                 .strong()
-                                .color(theme::TEXT_MUTED),
+                                .color(author_color),
                         );
                         ui.label(
                             RichText::new(&msg.content)
@@ -62,7 +71,7 @@ pub fn render_chat_panel(
                                 .color(theme::TEXT_PRIMARY),
                         );
                     });
-                ui.add_space(4.0);
+                ui.add_space(5.0);
             }
         });
 
@@ -118,7 +127,7 @@ pub fn render_multi_track_player(
     egui::Frame::none()
         .fill(Color32::BLACK)
         .stroke(Stroke::new(1.0_f32, theme::BORDER_SUBTLE))
-        .rounding(Rounding::same(10.0))
+        .rounding(Rounding::same(12.0))
         .show(ui, |ui| {
             let available = ui.available_size();
             if let Some(current_id) = selected_track {

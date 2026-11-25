@@ -3,10 +3,9 @@ mod models;
 mod protocol_bridge;
 mod ui;
 
-use app::OpsysApp;
+use app::HaloApp;
 use eframe::egui;
 use std::sync::mpsc;
-
 
 fn main() -> eframe::Result<()> {
     let (cmd_tx, cmd_rx) = mpsc::channel();
@@ -26,7 +25,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|cc| {
             ui::theme::apply_opsys_theme(&cc.egui_ctx);
-            Ok(Box::new(OpsysApp::new(cmd_tx, event_rx)))
+            Ok(Box::new(HaloApp::new(cmd_tx, event_rx)))
         }),
     )
 }

@@ -3,7 +3,7 @@ use crate::models::StreamVisibility;
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
 
-pub fn render(ctx: &egui::Context) -> Option<Screen> {
+pub fn render(ctx: &egui::Context, _logo_tex: &mut Option<egui::TextureHandle>) -> Option<Screen> {
     let mut next_screen = None;
 
     egui::CentralPanel::default().show(ctx, |ui| {
@@ -14,14 +14,16 @@ pub fn render(ctx: &egui::Context) -> Option<Screen> {
             let container_w = (avail_w - 32.0).clamp(260.0, 760.0);
             let is_wide = container_w >= 600.0;
 
-            // Estimation de la hauteur du bloc pour le centrer verticalement
-            let header_h = 95.0;
+            let header_h = 110.0;
             let cards_h = if is_wide { 245.0 } else { 470.0 };
-            let total_block_h = header_h + 32.0 + cards_h;
-            let top_space = ((avail_h - total_block_h) * 0.5).max(16.0);
+            let total_block_h = header_h + 28.0 + cards_h;
+            let top_space = ((avail_h - total_block_h) * 0.5).max(14.0);
 
             ui.vertical_centered(|ui| {
                 ui.add_space(top_space);
+
+                theme::status_badge(ui, "◉ HALO PROTOCOL", theme::HALO_ORANGE);
+                ui.add_space(6.0);
 
                 ui.label(
                     RichText::new("OPSYS")
@@ -29,14 +31,14 @@ pub fn render(ctx: &egui::Context) -> Option<Screen> {
                         .strong()
                         .color(theme::TEXT_PRIMARY),
                 );
-                ui.add_space(4.0);
+                ui.add_space(2.0);
                 ui.label(
-                    RichText::new("Streaming vidéo peer-to-peer propulsé par le protocole HALO")
-                        .size(14.5)
-                        .color(theme::TEXT_MUTED),
+                    RichText::new("Streaming P2P propulsé par le protocole HALO")
+                        .size(14.0)
+                        .color(theme::HALO_AMBER),
                 );
 
-                ui.add_space(32.0);
+                ui.add_space(28.0);
 
                 ui.allocate_ui(egui::vec2(container_w, 0.0), |ui| {
                     if is_wide {
@@ -64,11 +66,15 @@ fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, fixed
         if fixed_height {
             ui.set_min_height(210.0);
         }
-        ui.label(RichText::new("👀").size(30.0));
-        ui.add_space(8.0);
+        ui.label(
+            RichText::new("VIEWER")
+                .size(12.0)
+                .strong()
+                .color(theme::HALO_AMBER),
+        );
         ui.label(
             RichText::new("Rejoindre un direct")
-                .size(19.0)
+                .size(20.0)
                 .strong()
                 .color(theme::TEXT_PRIMARY),
         );
@@ -83,8 +89,8 @@ fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, fixed
         ui.add_space(20.0);
         if ui
             .add(theme::primary_button(
-                "Mode Viewer",
-                theme::ACCENT_PRIMARY,
+                "Rejoindre un stream",
+                theme::HALO_AMBER,
                 egui::vec2(ui.available_width(), 42.0),
             ))
             .clicked()
@@ -104,18 +110,22 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, fix
         if fixed_height {
             ui.set_min_height(210.0);
         }
-        ui.label(RichText::new("🎥").size(30.0));
-        ui.add_space(8.0);
+        ui.label(
+            RichText::new("STREAMER")
+                .size(12.0)
+                .strong()
+                .color(theme::HALO_ORANGE),
+        );
         ui.label(
             RichText::new("Lancer une diffusion")
-                .size(19.0)
+                .size(20.0)
                 .strong()
                 .color(theme::TEXT_PRIMARY),
         );
         ui.add_space(6.0);
         ui.label(
             RichText::new(
-                "Partagez vos caméras ou votre écran et générez un ticket d'invitation sécurisé.",
+                "Choisissez vos sources (1 track par périphérique) et partagez votre ticket OOB.",
             )
             .size(13.5)
             .color(theme::TEXT_MUTED),
@@ -123,8 +133,8 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, fix
         ui.add_space(20.0);
         if ui
             .add(theme::primary_button(
-                "Mode Streamer",
-                theme::ACCENT_STREAM,
+                "Commencer un stream",
+                theme::HALO_ORANGE,
                 egui::vec2(ui.available_width(), 42.0),
             ))
             .clicked()

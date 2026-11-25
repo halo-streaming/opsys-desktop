@@ -34,19 +34,20 @@ pub enum Screen {
     },
 }
 
-pub struct OpsysApp {
+pub struct HaloApp {
     pub screen: Screen,
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
+    pub logo_tex: Option<egui::TextureHandle>,
 }
 
-
-impl OpsysApp {
+impl HaloApp {
     pub fn new(cmd_tx: Sender<UiCommand>, event_rx: Receiver<BackendEvent>) -> Self {
         Self {
             screen: Screen::Home,
             cmd_tx,
             event_rx,
+            logo_tex: None,
         }
     }
 
@@ -156,13 +157,13 @@ fn upload_track_texture(ctx: &egui::Context, track: &VideoTrack) -> egui::Textur
     ctx.load_texture(&track.id.0, image, egui::TextureOptions::LINEAR)
 }
 
-impl eframe::App for OpsysApp {
+impl eframe::App for HaloApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_backend_events(ctx);
 
         match &mut self.screen {
             Screen::Home => {
-                if let Some(next_screen) = ui::home::render(ctx) {
+                if let Some(next_screen) = ui::home::render(ctx, &mut self.logo_tex) {
                     self.screen = next_screen;
                 }
             }
