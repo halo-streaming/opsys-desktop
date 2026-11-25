@@ -1,7 +1,7 @@
 use crate::app::Screen;
 use crate::models::UiCommand;
-use crate::ui::{render_chat_sidebar, render_multi_track_player};
-use eframe::egui;
+use crate::ui::{render_chat_panel, render_multi_track_player, theme};
+use eframe::egui::{self, RichText};
 use std::sync::mpsc::Sender;
 
 pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
@@ -14,65 +14,105 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
         error_popup,
     } = screen
     {
-        // Fenêtre modale si le ticket est invalide ou que la connexion IP:port échoue
         if let Some(err_msg) = error_popup.clone() {
+            let max_modal_w = (ctx.screen_rect().width() - 40.0).clamp(240.0, 420.0);
             egui::Window::new("Échec de la connexion")
                 .collapsible(false)
                 .resizable(false)
+                .default_width(max_modal_w)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
                     ui.label(&err_msg);
-                    ui.add_space(10.0);
-                    if ui.button("Fermer").clicked() {
+                    ui.add_space(12.0);
+                    if ui
+                        .add(theme::primary_button(
+                            "Fermer",
+                            theme::DANGER,
+                            egui::vec2(ui.available_width(), 36.0),
+                        ))
+                        .clicked()
+                    {
                         *error_popup = None;
                     }
                 });
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            if ui.button("← Retour").clicked() {
-                go_home = true;
-            }
-
-            ui.vertical_centered(|ui| {
-                ui.add_space(40.0);
-                ui.heading("Rejoindre un stream");
-                ui.add_space(20.0);
-
-                ui.label("Ticket d'accès :");
-                ui.add_sized(
-                    [360.0, 30.0],
-                    egui::TextEdit::singleline(ticket_input).hint_text("Collez votre ticket ici..."),
-                );
-
-                ui.add_space(12.0);
-                ui.label("Identifiant / Pseudo (indicatif pour le moment) :");
-                ui.add_sized(
-                    [360.0, 30.0],
-                    egui::TextEdit::singleline(viewer_name_hint)
-                        .hint_text("Ex: Jean (vérification cryptographique à venir)"),
-                );
-
-                ui.add_space(20.0);
-                let btn_label = if *connecting {
-                    "Connexion en cours..."
-                } else {
-                    "Rejoindre le stream"
-                };
-
-                if ui
-                    .add_enabled(
-                        !*connecting,
-                        egui::Button::new(btn_label).min_size(egui::vec2(220.0, 42.0)),
-                    )
-                    .clicked()
-                {
-                    *connecting = true;
-                    let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
-                        ticket: ticket_input.trim().to_string(),
-                        viewer_name_hint: viewer_name_hint.trim().to_string(),
-                    });
+            egui::ScrollArea::both().show(ui, |ui| {
+                if ui.button("← Retour").clicked() {
+                    go_home = true;
                 }
+
+                let avail_w = ui.available_width();
+                let avail_h = ui.available_height();
+                let card_w = (avail_w - 32.0).clamp(260.0, 460.0);
+
+                // Centrage vertical de la carte dans l'espace disponible
+                let est_card_h = 340.0;
+                let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
+
+                ui.vertical_centered(|ui| {
+                    ui.add_space(top_space);
+                    ui.allocate_ui(egui::vec2(card_w, 0.0), |ui| {
+                        theme::card_frame().show(ui, |ui| {
+                            ui.label(
+                                RichText::new("Rejoindre un stream")
+                                    .size(22.0)
+                                    .strong()
+                                    .color(theme::TEXT_PRIMARY),
+                            );
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new("Collez le ticket fourni par le diffuseur.")
+                                    .size(13.5)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                            ui.add_space(18.0);
+
+                            ui.label(RichText::new("Ticket d'accès").strong());
+                            ui.add_sized(
+                                [ui.available_width(), 34.0],
+                                egui::TextEdit::singleline(ticket_input)
+                                    .font(egui::TextStyle::Monospace)
+                                    .hint_text("halo_v1_..."),
+                            );
+
+                            ui.add_space(14.0);
+                            ui.label(RichText::new("Pseudo d'affichage (indicatif)").strong());
+                            ui.add_sized(
+                                [ui.available_width(), 34.0],
+                                egui::TextEdit::singleline(viewer_name_hint)
+                                    .hint_text("Ex: Jean"),
+                            );
+
+                            ui.add_space(22.0);
+                            let btn_label = if *connecting {
+                                "Connexion en cours..."
+                            } else {
+                                "Rejoindre le stream"
+                            };
+
+                            if ui
+                                .add_enabled(
+                                    !*connecting,
+                                    theme::primary_button(
+                                        btn_label,
+                                        theme::ACCENT_PRIMARY,
+                                        egui::vec2(ui.available_width(), 42.0),
+                                    ),
+                                )
+                                .clicked()
+                            {
+                                *connecting = true;
+                                let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
+                                    ticket: ticket_input.trim().to_string(),
+                                    viewer_name_hint: viewer_name_hint.trim().to_string(),
+                                });
+                            }
+                        });
+                    });
+                    ui.add_space(20.0);
+                });
             });
         });
     }
@@ -84,6 +124,8 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
 
 pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
     let mut leave = false;
+    let screen_rect = ctx.screen_rect();
+    let is_wide = screen_rect.width() >= 820.0;
 
     if let Screen::ViewerLive {
         selected_track,
@@ -94,8 +136,8 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
     } = screen
     {
         egui::TopBottomPanel::top("viewer_top").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("🔴 En direct");
+            ui.horizontal_wrapped(|ui| {
+                theme::status_badge(ui, "● EN DIRECT", theme::DANGER);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Quitter le stream").clicked() {
                         leave = true;
@@ -104,11 +146,21 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
             });
         });
 
-        egui::SidePanel::right("viewer_chat")
-            .min_width(280.0)
-            .show(ctx, |ui| {
-                render_chat_sidebar(ui, chat, chat_draft, cmd_tx);
-            });
+        if is_wide {
+            let chat_w = (screen_rect.width() * 0.28).clamp(250.0, 340.0);
+            egui::SidePanel::right("viewer_chat_side")
+                .exact_width(chat_w)
+                .show(ctx, |ui| {
+                    render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                });
+        } else {
+            let chat_h = (screen_rect.height() * 0.34).clamp(170.0, 260.0);
+            egui::TopBottomPanel::bottom("viewer_chat_bottom")
+                .exact_height(chat_h)
+                .show(ctx, |ui| {
+                    render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                });
+        }
 
         egui::CentralPanel::default().show(ctx, |ui| {
             render_multi_track_player(ui, selected_track, tracks, textures);

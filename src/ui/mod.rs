@@ -1,58 +1,111 @@
 pub mod home;
 pub mod streamer;
+pub mod theme;
 pub mod viewer;
 
 use crate::models::{ChatMessage, TrackId, UiCommand, VideoTrack};
-use eframe::egui;
+use eframe::egui::{self, Color32, Margin, RichText, Rounding, Stroke};
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 
-/// Panneau latéral de tchat réutilisé entre Viewer et Streamer
-pub fn render_chat_sidebar(
+/// Panneau de tchat responsive (latéral ou inférieur selon la largeur de fenêtre)
+pub fn render_chat_panel(
     ui: &mut egui::Ui,
     chat: &[ChatMessage],
     chat_draft: &mut String,
     cmd_tx: &Sender<UiCommand>,
 ) {
-    ui.heading("Tchat en direct");
+    ui.label(
+        RichText::new("Tchat en direct")
+            .size(16.0)
+            .strong()
+            .color(theme::TEXT_PRIMARY),
+    );
     ui.separator();
+
+    let scroll_height = (ui.available_height() - 48.0).max(90.0);
 
     egui::ScrollArea::vertical()
         .stick_to_bottom(true)
-        .max_height(ui.available_height() - 40.0)
+        .max_height(scroll_height)
         .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if chat.is_empty() {
+                ui.label(
+                    RichText::new("Aucun message pour le moment.")
+                        .size(12.5)
+                        .color(theme::TEXT_MUTED),
+                );
+            }
             for msg in chat {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(format!("{} :", msg.author));
-                    ui.label(&msg.content);
-                });
+                let bubble_bg = if msg.is_self {
+                    theme::ACCENT_PRIMARY.linear_multiply(0.22)
+                } else {
+                    theme::BG_ELEVATED
+                };
+
+                egui::Frame::none()
+                    .fill(bubble_bg)
+                    .rounding(Rounding::same(8.0))
+                    .inner_margin(Margin::symmetric(10.0, 6.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new(&msg.author)
+                                .size(11.5)
+                                .strong()
+                                .color(theme::TEXT_MUTED),
+                        );
+                        ui.label(
+                            RichText::new(&msg.content)
+                                .size(13.5)
+                                .color(theme::TEXT_PRIMARY),
+                        );
+                    });
+                ui.add_space(4.0);
             }
         });
 
     ui.separator();
     ui.horizontal(|ui| {
-        let enter_pressed = ui
-            .text_edit_singleline(chat_draft)
-            .lost_focus()
-            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let send_btn_w = 82.0;
+        let input_w = (ui.available_width() - send_btn_w - 8.0).max(80.0);
 
-        if (ui.button("Envoyer").clicked() || enter_pressed) && !chat_draft.trim().is_empty() {
+        let response = ui.add_sized(
+            [input_w, 32.0],
+            egui::TextEdit::singleline(chat_draft).hint_text("Écrire un message..."),
+        );
+
+        let enter_pressed =
+            response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+
+        if (ui
+            .add_sized([send_btn_w, 32.0], egui::Button::new("Envoyer"))
+            .clicked()
+            || enter_pressed)
+            && !chat_draft.trim().is_empty()
+        {
             let content = chat_draft.trim().to_string();
             chat_draft.clear();
             let _ = cmd_tx.send(UiCommand::SendChat { content });
+            response.request_focus();
         }
     });
 }
 
-/// Zone vidéo centrale avec sélecteur de tracks (caméra 1, écran, vidéo...)
+/// Lecteur multi-tracks responsive avec retour à la ligne des onglets et ratio vidéo préservé
 pub fn render_multi_track_player(
     ui: &mut egui::Ui,
     selected_track: &mut Option<TrackId>,
     tracks: &HashMap<TrackId, VideoTrack>,
     textures: &HashMap<TrackId, egui::TextureHandle>,
 ) {
-    ui.horizontal(|ui| {
-        ui.label("Flux disponibles :");
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("Flux disponibles :")
+                .strong()
+                .color(theme::TEXT_MUTED),
+        );
         for (id, track) in tracks {
             let is_selected = selected_track.as_ref() == Some(id);
             if ui.selectable_label(is_selected, &track.label).clicked() {
@@ -62,20 +115,38 @@ pub fn render_multi_track_player(
     });
     ui.separator();
 
-    if let Some(current_id) = selected_track {
-        if let Some(tex) = textures.get(current_id) {
+    egui::Frame::none()
+        .fill(Color32::BLACK)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER_SUBTLE))
+        .rounding(Rounding::same(10.0))
+        .show(ui, |ui| {
             let available = ui.available_size();
-            let aspect = tex.size()[0] as f32 / tex.size()[1].max(1) as f32;
-            let width = available.x.min(available.y * aspect);
-            let height = width / aspect;
-            ui.centered_and_justified(|ui| {
-                ui.image((tex.id(), egui::vec2(width, height)));
-            });
-            return;
-        }
-    }
+            if let Some(current_id) = selected_track {
+                if let Some(tex) = textures.get(current_id) {
+                    let aspect = tex.size()[0] as f32 / tex.size()[1].max(1) as f32;
+                    let width = available.x.min(available.y * aspect).max(1.0);
+                    let height = (width / aspect).max(1.0);
 
-    ui.centered_and_justified(|ui| {
-        ui.label("En attente d'un flux vidéo...");
-    });
+                    ui.allocate_ui_with_layout(
+                        available,
+                        egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                        |ui| {
+                            ui.image((tex.id(), egui::vec2(width, height)));
+                        },
+                    );
+                    return;
+                }
+            }
+
+            ui.allocate_ui_with_layout(
+                available,
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                |ui| {
+                    ui.label(
+                        RichText::new("En attente d'un flux vidéo...")
+                            .color(theme::TEXT_MUTED),
+                    );
+                },
+            );
+        });
 }
