@@ -47,19 +47,15 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                 let avail_h = ui.available_height();
                 let card_w = (avail_w - 32.0).clamp(260.0, 460.0);
 
-                let est_card_h = 340.0;
+                let est_card_h = 350.0;
                 let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
 
                 ui.vertical_centered(|ui| {
                     ui.add_space(top_space);
                     ui.allocate_ui(egui::vec2(card_w, 0.0), |ui| {
                         theme::card_frame().show(ui, |ui| {
-                            ui.label(
-                                RichText::new("VIEWER")
-                                    .size(12.0)
-                                    .strong()
-                                    .color(theme::HALO_AMBER),
-                            );
+                            theme::status_badge(ui, "VIEWER", theme::HALO_AMBER);
+                            ui.add_space(10.0);
                             ui.label(
                                 RichText::new("Rejoindre un stream")
                                     .size(22.0)
@@ -68,7 +64,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                             );
                             ui.add_space(4.0);
                             ui.label(
-                                RichText::new("Collez le ticket fourni par le diffuseur.")
+                                RichText::new("Collez le ticket HALO fourni par le streamer.")
                                     .size(13.5)
                                     .color(theme::TEXT_MUTED),
                             );
@@ -76,23 +72,23 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
 
                             ui.label(RichText::new("Ticket d'accès").strong());
                             ui.add_sized(
-                                [ui.available_width(), 34.0],
+                                [ui.available_width(), 36.0],
                                 egui::TextEdit::singleline(ticket_input)
                                     .font(egui::TextStyle::Monospace)
                                     .hint_text("halo_v1_..."),
                             );
 
                             ui.add_space(14.0);
-                            ui.label(RichText::new("Pseudo d'affichage (indicatif)").strong());
+                            ui.label(RichText::new("Identifiant / Pseudo (indicatif)").strong());
                             ui.add_sized(
-                                [ui.available_width(), 34.0],
+                                [ui.available_width(), 36.0],
                                 egui::TextEdit::singleline(viewer_name_hint)
                                     .hint_text("Ex: Jean"),
                             );
 
                             ui.add_space(22.0);
                             let btn_label = if *connecting {
-                                "Connexion en cours..."
+                                "Connexion au pair..."
                             } else {
                                 "Rejoindre le stream"
                             };
@@ -103,7 +99,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                     theme::primary_button(
                                         btn_label,
                                         theme::HALO_AMBER,
-                                        egui::vec2(ui.available_width(), 42.0),
+                                        egui::vec2(ui.available_width(), 44.0),
                                     ),
                                 )
                                 .clicked()
@@ -141,18 +137,26 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
     } = screen
     {
         egui::TopBottomPanel::top("viewer_top").show(ctx, |ui| {
+            ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                theme::status_badge(ui, "● EN DIRECT", theme::HALO_ORANGE);
+                theme::status_badge(ui, "● LIVE", theme::HALO_ORANGE);
+                ui.label(
+                    RichText::new("Session Viewer")
+                        .size(13.5)
+                        .strong()
+                        .color(theme::TEXT_PRIMARY),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Quitter le stream").clicked() {
+                    if ui.button("Quitter").clicked() {
                         leave = true;
                     }
                 });
             });
+            ui.add_space(4.0);
         });
 
         if is_wide {
-            let chat_w = (screen_rect.width() * 0.28).clamp(250.0, 340.0);
+            let chat_w = (screen_rect.width() * 0.28).clamp(260.0, 340.0);
             egui::SidePanel::right("viewer_chat_side")
                 .exact_width(chat_w)
                 .show(ctx, |ui| {
