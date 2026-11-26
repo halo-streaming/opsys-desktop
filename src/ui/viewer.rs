@@ -37,85 +37,87 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                 });
         }
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::both().show(ui, |ui| {
-                if ui.button("← Retour").clicked() {
-                    go_home = true;
-                }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(theme::BG_APP))
+            .show(ctx, |ui| {
+                egui::ScrollArea::both().show(ui, |ui| {
+                    if ui.button("← Retour").clicked() {
+                        go_home = true;
+                    }
 
-                let avail_w = ui.available_width();
-                let avail_h = ui.available_height();
-                let card_w = (avail_w - 32.0).clamp(260.0, 460.0);
+                    let avail_w = ui.available_width();
+                    let avail_h = ui.available_height();
+                    let card_w = (avail_w - 32.0).clamp(260.0, 460.0);
 
-                let est_card_h = 350.0;
-                let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
+                    let est_card_h = 350.0;
+                    let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
 
-                ui.vertical_centered(|ui| {
-                    ui.add_space(top_space);
-                    ui.allocate_ui(egui::vec2(card_w, 0.0), |ui| {
-                        theme::card_frame().show(ui, |ui| {
-                            theme::status_badge(ui, "VIEWER", theme::HALO_AMBER);
-                            ui.add_space(10.0);
-                            ui.label(
-                                RichText::new("Rejoindre un stream")
-                                    .size(22.0)
-                                    .strong()
-                                    .color(theme::TEXT_PRIMARY),
-                            );
-                            ui.add_space(4.0);
-                            ui.label(
-                                RichText::new("Collez le ticket HALO fourni par le streamer.")
-                                    .size(13.5)
-                                    .color(theme::TEXT_MUTED),
-                            );
-                            ui.add_space(18.0);
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(top_space);
+                        ui.allocate_ui(egui::vec2(card_w, 0.0), |ui| {
+                            theme::card_frame().show(ui, |ui| {
+                                theme::status_badge(ui, "VIEWER", theme::HALO_AMBER);
+                                ui.add_space(10.0);
+                                ui.label(
+                                    RichText::new("Rejoindre un stream")
+                                        .size(22.0)
+                                        .strong()
+                                        .color(theme::TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new("Collez le ticket HALO fourni par le streamer.")
+                                        .size(13.5)
+                                        .color(theme::TEXT_MUTED),
+                                );
+                                ui.add_space(18.0);
 
-                            ui.label(RichText::new("Ticket d'accès").strong());
-                            ui.add_sized(
-                                [ui.available_width(), 36.0],
-                                egui::TextEdit::singleline(ticket_input)
-                                    .font(egui::TextStyle::Monospace)
-                                    .hint_text("halo_v1_..."),
-                            );
+                                ui.label(RichText::new("Ticket d'accès").strong());
+                                ui.add_sized(
+                                    [ui.available_width(), 36.0],
+                                    egui::TextEdit::singleline(ticket_input)
+                                        .font(egui::TextStyle::Monospace)
+                                        .hint_text("halo_v1_..."),
+                                );
 
-                            ui.add_space(14.0);
-                            ui.label(RichText::new("Identifiant / Pseudo (indicatif)").strong());
-                            ui.add_sized(
-                                [ui.available_width(), 36.0],
-                                egui::TextEdit::singleline(viewer_name_hint)
-                                    .hint_text("Ex: Jean"),
-                            );
+                                ui.add_space(14.0);
+                                ui.label(RichText::new("Identifiant / Pseudo (indicatif)").strong());
+                                ui.add_sized(
+                                    [ui.available_width(), 36.0],
+                                    egui::TextEdit::singleline(viewer_name_hint)
+                                        .hint_text("Ex: Jean"),
+                                );
 
-                            ui.add_space(22.0);
-                            let btn_label = if *connecting {
-                                "Connexion au pair..."
-                            } else {
-                                "Rejoindre le stream"
-                            };
+                                ui.add_space(22.0);
+                                let btn_label = if *connecting {
+                                    "Connexion au pair..."
+                                } else {
+                                    "Rejoindre le stream"
+                                };
 
-                            if ui
-                                .add_enabled(
-                                    !*connecting,
-                                    theme::primary_button(
-                                        btn_label,
-                                        theme::HALO_AMBER,
-                                        egui::vec2(ui.available_width(), 44.0),
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                *connecting = true;
-                                let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
-                                    ticket: ticket_input.trim().to_string(),
-                                    viewer_name_hint: viewer_name_hint.trim().to_string(),
-                                });
-                            }
+                                if ui
+                                    .add_enabled(
+                                        !*connecting,
+                                        theme::primary_button(
+                                            btn_label,
+                                            theme::HALO_AMBER,
+                                            egui::vec2(ui.available_width(), 44.0),
+                                        ),
+                                    )
+                                    .clicked()
+                                {
+                                    *connecting = true;
+                                    let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
+                                        ticket: ticket_input.trim().to_string(),
+                                        viewer_name_hint: viewer_name_hint.trim().to_string(),
+                                    });
+                                }
+                            });
                         });
+                        ui.add_space(20.0);
                     });
-                    ui.add_space(20.0);
                 });
             });
-        });
     }
 
     if go_home {

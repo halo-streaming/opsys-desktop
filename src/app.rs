@@ -4,6 +4,22 @@ use eframe::egui;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShareTargetKind {
+    EntireScreen,
+    WindowOrApp,
+    Game,
+}
+
+#[derive(Clone, Debug)]
+pub struct CaptureDevice {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub connected: bool,
+    pub enabled: bool,
+}
+
 pub enum Screen {
     Home,
     ViewerSetup {
@@ -21,7 +37,11 @@ pub enum Screen {
     },
     StreamerSetup {
         visibility: StreamVisibility,
-        available_devices: Vec<(String, bool)>,
+        devices: Vec<CaptureDevice>,
+        share_enabled: bool,
+        share_sources: Vec<crate::ui::system_discovery::ShareSourceOption>,
+        selected_share_idx: usize,
+        imported_video_path: Option<String>,
     },
     StreamerLive {
         visibility: StreamVisibility,
