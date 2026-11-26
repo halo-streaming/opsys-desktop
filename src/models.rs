@@ -1,12 +1,10 @@
-// use std::collections::HashMap;
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrackId(pub String);
 
 #[derive(Debug, Clone)]
 pub struct VideoTrack {
     pub id: TrackId,
-    pub label: String, // ex: "Caméra Principale", "Partage d'écran"
+    pub label: String,
     pub width: usize,
     pub height: usize,
     pub rgba: Vec<u8>,
@@ -14,7 +12,7 @@ pub struct VideoTrack {
 
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
-    pub author: String, // Indicatif pour l'instant (vérification identité prévue plus tard)
+    pub author: String,
     pub content: String,
     pub is_self: bool,
 }
@@ -25,7 +23,6 @@ pub enum StreamVisibility {
     Public,
 }
 
-/// Commandes envoyées par l'UI vers le module protocole / socket
 #[derive(Debug, Clone)]
 pub enum UiCommand {
     ConnectWithTicket {
@@ -33,8 +30,7 @@ pub enum UiCommand {
         viewer_name_hint: String,
     },
     StartStream {
-        visibility: StreamVisibility,
-        selected_devices: Vec<String>,
+        video_path: std::path::PathBuf,
     },
     SendChat {
         content: String,
@@ -42,14 +38,25 @@ pub enum UiCommand {
     Disconnect,
 }
 
-/// Événements remontés par le protocole / MoQ vers l'UI
 #[derive(Debug, Clone)]
 pub enum BackendEvent {
-    ConnectionFailed { reason: String },
-    ViewerConnected { initial_tracks: Vec<VideoTrack> },
-    StreamStarted { ticket: String, active_tracks: Vec<VideoTrack> },
+    ConnectionFailed {
+        reason: String,
+    },
+    ViewerConnected {
+        initial_tracks: Vec<VideoTrack>,
+    },
+    StreamStarted {
+        ticket: String,
+        active_tracks: Vec<VideoTrack>,
+    },
     TrackUpdated(VideoTrack),
     TrackRemoved(TrackId),
     ChatReceived(ChatMessage),
-    StreamEnded { reason: String },
+    StreamEnded {
+        reason: String,
+    },
+    BackendError {
+        reason: String,
+    },
 }

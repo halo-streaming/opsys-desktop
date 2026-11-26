@@ -1,91 +1,164 @@
-use crate::models::{BackendEvent, ChatMessage, StreamVisibility, TrackId, UiCommand, VideoTrack};
-use std::sync::mpsc::{Receiver, Sender};
+use crate::models::{BackendEvent, UiCommand};
+use halo::{Keypair, Publisher};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::Duration;
+use tokio::task::JoinHandle;
 
-/// Génère une image test RGBA pour simuler un flux vidéo sans webcam réelle
-fn make_demo_frame(width: usize, height: usize, r: u8, g: u8, b: u8) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(width * height * 4);
-    for _ in 0..(width * height) {
-        buf.extend_from_slice(&[r, g, b, 255]);
-    }
-    buf
+type PublisherTask = JoinHandle<anyhow::Result<()>>;
+
+enum WorkerEvent {
+    Command(Result<UiCommand, TryRecvError>),
+    Publisher(Result<anyhow::Result<()>, tokio::task::JoinError>),
 }
 
-pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<BackendEvent>) {
-    thread::spawn(move || {
-        while let Ok(cmd) = cmd_rx.recv() {
-            match cmd {
-                UiCommand::ConnectWithTicket { ticket, .. } => {
-                    // TODO: Brancher ici le vrai appel socket au protocole (déchiffrement version + IP:port)
-                    thread::sleep(Duration::from_millis(400));
-
-                    if ticket.is_empty() || ticket == "bad" {
-                        let _ = event_tx.send(BackendEvent::ConnectionFailed {
-                            reason: "Impossible de déchiffrer le ticket ou de joindre l'hôte (IP:port injoignable).".into(),
-                        });
-                    } else {
-                        let tracks = vec![
-                            VideoTrack {
-                                id: TrackId("cam-1".into()),
-                                label: "Caméra 1 (Streamer)".into(),
-                                width: 640,
-                                height: 360,
-                                rgba: make_demo_frame(640, 360, 45, 95, 155),
-                            },
-                            VideoTrack {
-                                id: TrackId("screen-1".into()),
-                                label: "Partage d'écran".into(),
-                                width: 640,
-                                height: 360,
-                                rgba: make_demo_frame(640, 360, 60, 130, 90),
-                            },
-                        ];
-                        let _ = event_tx.send(BackendEvent::ViewerConnected {
-                            initial_tracks: tracks,
-                        });
-                    }
-                }
-                UiCommand::StartStream {
-                    visibility,
-                    selected_devices,
-                } => {
-                    // TODO: Envoyer start_stream sur le socket et récupérer le vrai ticket
-                    let mode_tag = match visibility {
-                        StreamVisibility::Private => "priv",
-                        StreamVisibility::Public => "pub",
-                    };
-                    let fake_ticket = format!("opsys_v1_{}_127.0.0.1:4433_demo", mode_tag);
-
-                    let tracks: Vec<VideoTrack> = selected_devices
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, dev)| VideoTrack {
-                            id: TrackId(format!("local-{}", i)),
-                            label: dev,
-                            width: 640,
-                            height: 360,
-                            rgba: make_demo_frame(640, 360, 120, 70, 140),
-                        })
-                        .collect();
-
-                    let _ = event_tx.send(BackendEvent::StreamStarted {
-                        ticket: fake_ticket,
-                        active_tracks: tracks,
-                    });
-                }
-                UiCommand::SendChat { content } => {
-                    // TODO: Envoyer le message via le protocole
-                    let _ = event_tx.send(BackendEvent::ChatReceived(ChatMessage {
-                        author: "Moi".into(),
-                        content,
-                        is_self: true,
-                    }));
-                }
-                UiCommand::Disconnect => {
-                    // TODO: Fermer la session proprement côté protocole
-                }
+async fn receive_command(cmd_rx: &Receiver<UiCommand>) -> Result<UiCommand, TryRecvError> {
+    loop {
+        match cmd_rx.try_recv() {
+            Ok(command) => return Ok(command),
+            Err(TryRecvError::Disconnected) => return Err(TryRecvError::Disconnected),
+            Err(TryRecvError::Empty) => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         }
+    }
+}
+
+async fn wait_for_work(
+    cmd_rx: &Receiver<UiCommand>,
+    publisher_task: &mut Option<PublisherTask>,
+) -> WorkerEvent {
+    match publisher_task.as_mut() {
+        Some(task) => tokio::select! {
+            command = receive_command(cmd_rx) => WorkerEvent::Command(command),
+            result = task => WorkerEvent::Publisher(result),
+        },
+        None => WorkerEvent::Command(receive_command(cmd_rx).await),
+    }
+}
+
+pub fn spawn_backend_worker(
+    cmd_rx: Receiver<UiCommand>,
+    event_tx: Sender<BackendEvent>,
+) {
+    thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                let _ = event_tx.send(BackendEvent::BackendError {
+                    reason: format!("Impossible de créer le runtime Tokio : {error}"),
+                });
+                return;
+            }
+        };
+
+        runtime.block_on(async move {
+            let mut publisher_task: Option<PublisherTask> = None;
+
+            loop {
+                match wait_for_work(&cmd_rx, &mut publisher_task).await {
+                    WorkerEvent::Command(Ok(UiCommand::StartStream { video_path })) => {
+                        if publisher_task.is_some() {
+                            let _ = event_tx.send(BackendEvent::BackendError {
+                                reason: "Une diffusion est déjà en cours.".into(),
+                            });
+                            continue;
+                        }
+
+                        let keypair = match Keypair::new() {
+                            Ok(keypair) => keypair,
+                            Err(error) => {
+                                let _ = event_tx.send(BackendEvent::BackendError {
+                                    reason: format!(
+                                        "Impossible de charger l'identité HALO : {error:#}"
+                                    ),
+                                });
+                                continue;
+                            }
+                        };
+
+                        let publisher =
+                            match Publisher::bind(&video_path, keypair.node_id()) {
+                                Ok(publisher) => publisher,
+                                Err(error) => {
+                                    let _ = event_tx.send(BackendEvent::BackendError {
+                                        reason: format!(
+                                            "Impossible de démarrer le publisher HALO : \
+                                             {error:#}"
+                                        ),
+                                    });
+                                    continue;
+                                }
+                            };
+
+                        let ticket = publisher.ticket().to_owned();
+
+                        if event_tx
+                            .send(BackendEvent::StreamStarted {
+                                ticket,
+                                active_tracks: Vec::new(),
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+
+                        publisher_task = Some(tokio::spawn(publisher.run()));
+                    }
+
+                    WorkerEvent::Command(Ok(UiCommand::Disconnect)) => {
+                        if let Some(task) = publisher_task.take() {
+                            task.abort();
+                        }
+                    }
+
+                    WorkerEvent::Command(Ok(UiCommand::ConnectWithTicket { .. })) => {
+                        let _ = event_tx.send(BackendEvent::ConnectionFailed {
+                            reason: "La réception Viewer n'est pas encore intégrée à OPSYS."
+                                .into(),
+                        });
+                    }
+
+                    WorkerEvent::Command(Ok(UiCommand::SendChat { content })) => {
+                        let _ = event_tx.send(BackendEvent::BackendError {
+                            reason: format!(
+                                "Le chat réseau n'est pas encore intégré. \
+                                 Message non envoyé : {content}"
+                            ),
+                        });
+                    }
+
+                    WorkerEvent::Command(Err(TryRecvError::Disconnected)) => {
+                        if let Some(task) = publisher_task.take() {
+                            task.abort();
+                        }
+                        return;
+                    }
+
+                    WorkerEvent::Command(Err(TryRecvError::Empty)) => {
+                        continue;
+                    }
+
+                    WorkerEvent::Publisher(result) => {
+                        publisher_task = None;
+
+                        let reason = match result {
+                            Ok(Ok(())) => "Le publisher HALO s'est arrêté.".to_owned(),
+                            Ok(Err(error)) => {
+                                format!("Le publisher HALO a échoué : {error:#}")
+                            }
+                            Err(error) => {
+                                format!("La tâche du publisher a échoué : {error}")
+                            }
+                        };
+
+                        let _ = event_tx.send(BackendEvent::BackendError { reason });
+                    }
+                }
+            }
+        });
     });
 }

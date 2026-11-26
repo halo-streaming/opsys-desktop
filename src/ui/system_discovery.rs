@@ -6,8 +6,16 @@ use xcap::{Monitor, Window};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShareSourceOption {
-    Screen { id: String, label: String },
-    WindowOrApp { id: String, app_or_title: String },
+    Screen {
+        monitor_id: u32,
+        label: String,
+        width: u32,
+        height: u32,
+    },
+    WindowOrApp {
+        id: String,
+        app_or_title: String,
+    },
 }
 
 impl ShareSourceOption {
@@ -21,39 +29,40 @@ impl ShareSourceOption {
     }
 }
 
-/// Détecte la caméra principale et les microphones connectés (rien de coché par défaut)
+/// Détecte une caméra et les microphones connectés.
 pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     let mut devices = Vec::new();
     let mut found_camera = false;
 
-    // 1. Caméra principale : ignore les capteurs IR et les doublons V4L2
     if let Ok(entries) = fs::read_dir("/sys/class/video4linux") {
-        let mut cam_entries: Vec<_> = entries.flatten().collect();
-        cam_entries.sort_by_key(|e| e.file_name());
+        let mut camera_entries: Vec<_> = entries.flatten().collect();
+        camera_entries.sort_by_key(|entry| entry.file_name());
 
-        for entry in cam_entries {
+        for entry in camera_entries {
             if found_camera {
                 break;
             }
+
             let sys_name = entry.file_name().to_string_lossy().to_string();
-            let dev_node = format!("/dev/{sys_name}");
-            if !std::path::Path::new(&dev_node).exists() {
+            let device_path = format!("/dev/{sys_name}");
+
+            if !std::path::Path::new(&device_path).exists() {
                 continue;
             }
 
             let friendly_name = fs::read_to_string(entry.path().join("name"))
                 .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| format!("Caméra ({sys_name})"));
 
-            let lower = friendly_name.to_lowercase();
-            if lower.contains("ir") || lower.contains("infrared") {
+            let lower_name = friendly_name.to_lowercase();
+            if lower_name.contains("ir") || lower_name.contains("infrared") {
                 continue;
             }
 
             devices.push(CaptureDevice {
-                id: dev_node,
+                id: device_path,
                 name: friendly_name,
                 kind: "Caméra".to_string(),
                 connected: true,
@@ -63,35 +72,34 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
         }
     }
 
-    // 2. Microphones : liste les entrées audio valides sans doublons
     let host = cpal::default_host();
     if let Ok(input_devices) = host.input_devices() {
-        let mut seen_mics = HashSet::new();
+        let mut seen_microphones = HashSet::new();
 
-        for (idx, dev) in input_devices.enumerate() {
-            let label = dev
+        for (index, device) in input_devices.enumerate() {
+            let label = device
                 .description()
-                .map(|d| d.to_string())
-                .unwrap_or_else(|_| format!("Microphone #{}", idx + 1));
+                .map(|description| description.to_string())
+                .unwrap_or_else(|_| format!("Microphone #{}", index + 1));
 
-            let clean = label.trim().trim_end_matches(',').to_string();
-            let lower = clean.to_lowercase();
+            let clean_label = label.trim().trim_end_matches(',').to_string();
+            let lower_label = clean_label.to_lowercase();
 
-            if clean.is_empty()
-                || lower.contains("discard all samples")
-                || lower.contains("generate zero samples")
-                || lower.contains("null")
+            if clean_label.is_empty()
+                || lower_label.contains("discard all samples")
+                || lower_label.contains("generate zero samples")
+                || lower_label.contains("null")
             {
                 continue;
             }
 
-            if !seen_mics.insert(clean.clone()) {
+            if !seen_microphones.insert(clean_label.clone()) {
                 continue;
             }
 
             devices.push(CaptureDevice {
-                id: format!("mic_{idx}_{clean}"),
-                name: clean,
+                id: format!("mic_{index}_{clean_label}"),
+                name: clean_label,
                 kind: "Micro".to_string(),
                 connected: true,
                 enabled: false,
@@ -102,51 +110,49 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     devices
 }
 
-/// Détecte tous les écrans connectés ainsi que les fenêtres et applications ouvertes
+/// Détecte les écrans et les fenêtres visibles.
 pub fn discover_share_sources() -> Vec<ShareSourceOption> {
     let mut sources = Vec::new();
     let mut seen_labels = HashSet::new();
 
     if let Ok(monitors) = Monitor::all() {
-        for (i, mon) in monitors.into_iter().enumerate() {
-            let raw_name = mon.name();
+        for monitor in monitors {
+            let raw_name = monitor.name();
             let name = if raw_name.trim().is_empty() {
-                format!("Écran {}", i + 1)
+                format!("Écran {}", monitor.id())
             } else {
                 raw_name.trim().to_string()
             };
 
-            let w = mon.width();
-            let h = mon.height();
-            let res = if w > 0 && h > 0 {
-                format!(" ({w}x{h})")
-            } else {
-                String::new()
-            };
+            let width = monitor.width();
+            let height = monitor.height();
+            let label = format!("{name} ({width}x{height})");
 
-            let label = format!("{name}{res}");
-            if seen_labels.insert(format!("screen:{label}")) {
+            if seen_labels.insert(format!("screen:{}", monitor.id())) {
                 sources.push(ShareSourceOption::Screen {
-                    id: format!("monitor_{i}"),
+                    monitor_id: monitor.id(),
                     label,
+                    width,
+                    height,
                 });
             }
         }
     }
 
     if let Ok(windows) = Window::all() {
-        for win in windows {
-            if win.is_minimized() {
+        for window in windows {
+            if window.is_minimized() {
                 continue;
             }
-            let title = win.title().trim().to_string();
-            let app = win.app_name().trim().to_string();
+
+            let title = window.title().trim().to_string();
+            let app = window.app_name().trim().to_string();
 
             if title.is_empty() && app.is_empty() {
                 continue;
             }
 
-            let combined = if !app.is_empty() && !title.is_empty() && app != title {
+            let label = if !app.is_empty() && !title.is_empty() && app != title {
                 format!("{app} — {title}")
             } else if !title.is_empty() {
                 title
@@ -154,10 +160,10 @@ pub fn discover_share_sources() -> Vec<ShareSourceOption> {
                 app
             };
 
-            if seen_labels.insert(format!("win:{combined}")) {
+            if seen_labels.insert(format!("window:{label}")) {
                 sources.push(ShareSourceOption::WindowOrApp {
-                    id: win.id().to_string(),
-                    app_or_title: combined,
+                    id: window.id().to_string(),
+                    app_or_title: label,
                 });
             }
         }
@@ -166,7 +172,6 @@ pub fn discover_share_sources() -> Vec<ShareSourceOption> {
     sources
 }
 
-/// Ouvre directement la boîte de dialogue de fichiers de l'ordinateur
 pub fn pick_video_file_from_computer() -> Option<String> {
     rfd::FileDialog::new()
         .set_title("Choisir un fichier vidéo à diffuser")

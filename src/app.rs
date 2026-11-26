@@ -59,6 +59,7 @@ pub struct HaloApp {
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
     pub logo_tex: Option<egui::TextureHandle>,
+    pub backend_error: Option<String>,
 }
 
 impl HaloApp {
@@ -68,8 +69,10 @@ impl HaloApp {
             cmd_tx,
             event_rx,
             logo_tex: None,
+            backend_error: None,
         }
     }
+    
 
     fn process_backend_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.event_rx.try_recv() {
@@ -167,6 +170,12 @@ impl HaloApp {
                         error_popup: Some(reason),
                     };
                 }
+                BackendEvent::BackendError { reason } => {
+                    if matches!(&self.screen, Screen::StreamerLive { .. }) {
+                        self.screen = Screen::Home;
+                    }
+                    self.backend_error = Some(reason);
+                }
             }
         }
     }
@@ -180,6 +189,24 @@ fn upload_track_texture(ctx: &egui::Context, track: &VideoTrack) -> egui::Textur
 impl eframe::App for HaloApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_backend_events(ctx);
+        
+        if let Some(message) = self.backend_error.clone() {
+            let mut close = false;
+
+            egui::Window::new("Erreur du backend")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label(message);
+                    if ui.button("Fermer").clicked() {
+                        close = true;
+                    }
+                });
+
+            if close {
+                self.backend_error = None;
+            }
+        }
 
         match &mut self.screen {
             Screen::Home => {
