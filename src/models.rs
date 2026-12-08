@@ -53,10 +53,14 @@ pub enum BackendEvent {
     TrackUpdated(VideoTrack),
     TrackRemoved(TrackId),
     ChatReceived(ChatMessage),
+    ChatSendFailed {
+        reason: String,
+    },
     StreamEnded {
         reason: String,
     },
     BackendError {
         reason: String,
     },
+    StreamerPreviewFrame(VideoTrack),
 }

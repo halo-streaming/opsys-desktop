@@ -1,37 +1,209 @@
-# OPSYS
+# OPSYS Desktop
 
-Application bureau cross-platform écrite en **Rust** avec **eframe / egui** pour le streaming et le visionnage P2P basse latence (**protocole HALO**), intégrant une découverte dynamique du matériel, le partage d'écran/fenêtres et un lecteur multi-flux avec tchat intégré.
+OPSYS Desktop est une application Rust pour publier et regarder des vidéos avec le protocole HALO.
 
----
+## Fonctionnalités actuelles
 
-## Fonctionnalités
+- Publier un fichier vidéo depuis l’écran Streamer.
+- Afficher et copier le ticket HALO de la diffusion.
+- Rejoindre une diffusion depuis l’écran Viewer avec un ticket.
+- Voir la vidéo dans le Viewer et afficher un aperçu local chez le Streamer.
+- Envoyer des messages de chat entre les participants.
 
-* **Accueil adaptatif (`Home`)** : mise en page responsive avec thème personnalisé HALO, accès rapide aux modes **Viewer** et **Streamer**.
-* **Mode Viewer** :
-  * Connexion via un ticket HALO (avec gestion des erreurs et état de connexion).
-  * **Vue multi-flux** : affichage d'un écran sélectionné à la fois ou d'une grille **« Tous les écrans »** sans rognage, avec passage en plein écran au clic sur une vignette.
-  * **Tchat en direct** : panneau latéral (sur écran large) ou inférieur (sur écran compact) avec envoi par clic ou touche `Entrée`.
-* **Mode Streamer** :
-  * Choix de la visibilité (**Privé** avec ticket ou **Public**) et copie du ticket en direct.
-  * **Découverte matérielle dynamique** : détection des caméras via `/sys/class/video4linux` (avec filtrage des doublons et capteurs IR) et des microphones via `cpal`, avec bouton d'actualisation et sélection manuelle (aucune case cochée par défaut).
-  * **Partage d'écran / fenêtres / applications** : énumération des écrans et fenêtres ouvertes via `xcap`.
-  * **Importation de fichier vidéo** : sélection directe d'un fichier sur l'ordinateur via `rfd::FileDialog`.
+Le partage direct de caméra et d’écran n’est pas encore pris en charge par le publisher HALO. La détection des périphériques dans l’interface ne signifie pas qu’ils peuvent déjà être diffusés.
 
----
+## Prérequis
 
-## Stack technique
+### Matériel et logiciels
 
-* **Langage** : Rust
-* **Interface graphique** : `eframe` / `egui` (`0.29`)
-* **Audio** : `cpal` (ALSA / PipeWire)
-* **Capture d'écrans et fenêtres** : `xcap`
-* **Sélecteur de fichiers natif** : `rfd`
+- Un PC Debian/Linux avec une session graphique.
+- Une connexion réseau entre le Streamer et les Viewers.
+- Rust et Cargo, version stable récente. Le crate HALO utilise Rust Edition 2024.
+- FFmpeg, nécessaire à l’encodage et au décodage vidéo.
+- Les bibliothèques système pour compiler l’interface graphique, l’audio et la capture d’écran.
 
----
-
-## Prérequis système (Debian / Linux)
-
-Sur Debian/Linux, installe les dépendances système nécessaires à la compilation audio et graphique :
+### Installer les dépendances sur Debian/Ubuntu
 
 ```bash
-sudo apt update && sudo apt install -y pkg-config libasound2-dev
+sudo apt update
+sudo apt install -y \
+  build-essential \
+  pkg-config \
+  curl \
+  ffmpeg \
+  libasound2-dev \
+  libdbus-1-dev \
+  libegl1-mesa-dev \
+  libgl1-mesa-dev \
+  libwayland-dev \
+  libx11-dev \
+  libx11-xcb-dev \
+  libxcb1-dev \
+  libxcb-randr0-dev \
+  libxcb-render0-dev \
+  libxcb-shape0-dev \
+  libxcb-xfixes0-dev \
+  libxcb-xinerama0-dev \
+  libxcursor-dev \
+  libxi-dev \
+  libxinerama-dev \
+  libxkbcommon-dev \
+  libxkbcommon-x11-dev \
+  libxrandr-dev
+```
+
+Les noms de certains paquets peuvent varier selon la version de Debian ou Ubuntu.
+
+### Installer Rust
+
+Si Rust n’est pas déjà installé :
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Recharge ensuite la configuration du shell, ou ouvre un nouveau terminal, puis vérifie :
+
+```bash
+rustc --version
+cargo --version
+```
+
+Une version stable récente est nécessaire, car le crate HALO utilise l’édition Rust 2024.
+
+### Vérifier FFmpeg
+
+```bash
+ffmpeg -version
+```
+
+FFmpeg doit être disponible dans le `PATH` des comptes qui lancent OPSYS. Pour vérifier que l’encodeur H.264 est présent :
+
+```bash
+ffmpeg -hide_banner -encoders | grep libx264
+```
+
+## Préparer le dossier du projet
+
+Le projet desktop utilise HALO comme dépendance locale :
+
+```toml
+halo = { path = "../halo" }
+```
+
+Les dossiers doivent donc rester côte à côte :
+
+```text
+Master_project/
+├── halo/
+└── opsys-desktop/
+```
+
+Copie ou clone les deux dossiers en conservant cette structure.
+
+## Compiler et lancer
+
+```bash
+cd opsys-desktop
+cargo check
+cargo run
+```
+
+La première compilation télécharge et compile les dépendances Rust ; elle peut prendre plusieurs minutes.
+
+## Démarrer une diffusion
+
+1. Lance OPSYS.
+2. Choisis le mode Streamer.
+3. Sélectionne un fichier vidéo.
+4. Clique sur le bouton de démarrage.
+5. Copie le ticket affiché dans l’application.
+6. Garde OPSYS ouvert pendant toute la diffusion.
+
+HALO utilise FFmpeg pour préparer la vidéo. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
+
+## Rejoindre une diffusion
+
+1. Lance OPSYS sur l’ordinateur Viewer.
+2. Choisis le mode Viewer.
+3. Colle le ticket fourni par le Streamer.
+4. Clique sur le bouton de connexion.
+
+FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’utilise pour décoder le flux reçu avant de l’afficher.
+
+## Réseau et ticket HALO
+
+Le ticket contient l’adresse IP du publisher. Le Viewer doit pouvoir joindre cette adresse sur le port HALO `4443`.
+
+Le protocole utilise :
+
+- UDP `4443` pour la vidéo HALO sur QUIC ;
+- TCP `4443` pour le chat HALO.
+
+Sur deux ordinateurs, configure le pare-feu du Streamer afin d’autoriser ces connexions. Si les ordinateurs sont sur des réseaux différents, le routeur et le pare-feu réseau doivent également permettre l’accès au Streamer.
+
+Pour choisir explicitement l’adresse IP inscrite dans le ticket :
+
+```bash
+HALO_PUBLISHER_IP=ADRESSE_IP_JOIGNABLE cargo run
+```
+
+Remplace `ADRESSE_IP_JOIGNABLE` par l’adresse que le Viewer peut réellement atteindre. Par exemple, sur le réseau local, il peut s’agir de l’adresse LAN du Streamer.
+
+`::1` est l’adresse de retour vers la machine locale. Elle convient uniquement lorsque le publisher et le Viewer tournent sur le même ordinateur ; elle ne permet pas à un autre ordinateur de se connecter.
+
+Pour afficher les adresses disponibles sur Linux :
+
+```bash
+ip addr
+```
+
+## Identité HALO
+
+HALO crée ou recharge un fichier `node.key` dans le répertoire courant pour conserver l’identité du nœud. Ne partage pas ce fichier et ne le publie pas dans un dépôt public.
+
+## Dépannage
+
+### `cargo check` échoue avec une bibliothèque système manquante
+
+Relis la liste des paquets Debian/Ubuntu ci-dessus, installe le paquet indiqué par l’erreur, puis relance :
+
+```bash
+cargo check
+```
+
+### OPSYS ne trouve pas FFmpeg
+
+Vérifie :
+
+```bash
+which ffmpeg
+ffmpeg -version
+```
+
+Si la commande est absente, installe le paquet `ffmpeg`.
+
+### Le ticket est affiché mais le Viewer ne se connecte pas
+
+Vérifie :
+
+- que le Streamer reste lancé ;
+- que le ticket est copié en entier ;
+- que l’adresse IP du ticket est joignable depuis le Viewer ;
+- que le port `4443` est autorisé en UDP et TCP ;
+- que `HALO_PUBLISHER_IP` n’est pas réglé sur `::1` si le Viewer est sur un autre ordinateur.
+
+### L’aperçu Streamer reste vide
+
+L’aperçu local s’abonne au publisher comme un Viewer. Il faut donc que le publisher soit lancé, que FFmpeg fonctionne et que l’adresse du ticket soit joignable depuis la même machine. Pour un test local, `HALO_PUBLISHER_IP=::1` peut être utilisé.
+
+## Outils facultatifs
+
+`halo-cli` est pratique pour tester le protocole indépendamment de l’interface OPSYS. Il n’est pas requis pour utiliser le Viewer intégré.
+
+Si tu veux également utiliser `halo-cli` :
+
+```bash
+cd ../halo-cli
+cargo check
+```

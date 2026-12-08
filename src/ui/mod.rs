@@ -54,6 +54,7 @@ pub fn render_chat_panel(
                 let response = ui.add_sized(
                     [ui.available_width(), 28.0],
                     egui::TextEdit::singleline(chat_draft)
+                        .char_limit(512)
                         .margin(egui::Margin::symmetric(8.0, 5.0))
                         .hint_text("Message..."),
                 );

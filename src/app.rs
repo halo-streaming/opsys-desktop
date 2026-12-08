@@ -162,6 +162,9 @@ impl HaloApp {
                     }
                     _ => {}
                 },
+                BackendEvent::ChatSendFailed { reason } => {
+                    self.backend_error = Some(reason);
+                }
                 BackendEvent::StreamEnded { reason } => {
                     self.screen = Screen::ViewerSetup {
                         ticket_input: String::new(),
@@ -176,6 +179,24 @@ impl HaloApp {
                     }
                     self.backend_error = Some(reason);
                 }
+                BackendEvent::StreamerPreviewFrame(track) => {
+                    let texture = upload_track_texture(ctx, &track);
+
+                    if let Screen::StreamerLive {
+                        selected_track,
+                        tracks,
+                        textures,
+                        ..
+                    } = &mut self.screen
+                    {
+                        if selected_track.is_none() {
+                            *selected_track = Some(track.id.clone());
+                        }
+
+                        textures.insert(track.id.clone(), texture);
+                        tracks.insert(track.id.clone(), track);
+                    }
+                }
             }
         }
     }
@@ -189,7 +210,14 @@ fn upload_track_texture(ctx: &egui::Context, track: &VideoTrack) -> egui::Textur
 impl eframe::App for HaloApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_backend_events(ctx);
-        
+
+        if matches!(
+            &self.screen,
+            Screen::ViewerLive { .. } | Screen::StreamerLive { .. }
+        ) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        }
+
         if let Some(message) = self.backend_error.clone() {
             let mut close = false;
 

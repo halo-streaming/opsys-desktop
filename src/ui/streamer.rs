@@ -86,7 +86,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                 ui.add_space(18.0);
                                 ui.label(
                                     RichText::new(
-                                        "Le partage d’écran, la caméra et le chat ne sont \
+                                        "Le partage d’écran et la caméra ne sont \
                                          pas inclus dans cette première intégration.",
                                     )
                                     .size(12.5)
@@ -131,9 +131,18 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
 
 pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
     let mut stop = false;
+    let screen_rect = ctx.screen_rect();
+    let is_wide = screen_rect.width() >= 820.0;
 
     if let Screen::StreamerLive {
-        visibility, ticket, ..
+        visibility,
+        ticket,
+        selected_track,
+        tracks,
+        textures,
+        chat,
+        chat_draft,
+        ..
     } = screen
     {
         egui::TopBottomPanel::top("streamer_top").show(ctx, |ui| {
@@ -180,24 +189,35 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
             ui.add_space(6.0);
         });
 
+        if is_wide {
+            let chat_w = (screen_rect.width() * 0.28).clamp(260.0, 340.0);
+            egui::SidePanel::right("streamer_chat_side")
+                .exact_width(chat_w)
+                .show(ctx, |ui| {
+                    crate::ui::render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                });
+        } else {
+            let chat_h = (screen_rect.height() * 0.34).clamp(170.0, 260.0);
+            egui::TopBottomPanel::bottom("streamer_chat_bottom")
+                .exact_height(chat_h)
+                .show(ctx, |ui| {
+                    crate::ui::render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                });
+        }
+
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(32.0);
-                ui.label(
-                    RichText::new("Le publisher HALO attend un abonné.")
-                        .size(16.0)
-                        .color(theme::TEXT_PRIMARY),
-                );
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new(
-                        "Copiez le ticket et utilisez-le avec halo-cli pour vérifier \
-                         la réception du flux.",
-                    )
-                    .size(13.0)
-                    .color(theme::TEXT_MUTED),
-                );
-            });
+            if tracks.is_empty() {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(32.0);
+                    ui.label(
+                        RichText::new("Connexion à l’aperçu local…")
+                            .size(16.0)
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                });
+            } else {
+                crate::ui::render_multi_track_player(ui, selected_track, tracks, textures);
+            }
         });
     }
 
