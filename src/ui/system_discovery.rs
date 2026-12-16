@@ -175,7 +175,10 @@ pub fn discover_share_sources() -> Vec<ShareSourceOption> {
 pub fn pick_video_file_from_computer() -> Option<String> {
     rfd::FileDialog::new()
         .set_title("Choisir un fichier vidéo à diffuser")
-        .add_filter("Fichiers vidéo", &["mp4", "mkv", "webm", "avi", "mov", "m4v"])
+        .add_filter(
+            "Fichiers vidéo",
+            &["mp4", "mkv", "webm", "avi", "mov", "m4v"],
+        )
         .add_filter("Tous les fichiers", &["*"])
         .pick_file()
         .map(|path| path.display().to_string())

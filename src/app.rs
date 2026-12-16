@@ -72,7 +72,6 @@ impl HaloApp {
             backend_error: None,
         }
     }
-    
 
     fn process_backend_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.event_rx.try_recv() {

@@ -162,11 +162,7 @@ fn action_button<'a>(label: &'a str, accent: Color32, layout: &CardLayout) -> eg
     .min_size(egui::vec2(layout.btn_w, layout.btn_h))
 }
 
-fn render_viewer_card(
-    ui: &mut egui::Ui,
-    next_screen: &mut Option<Screen>,
-    layout: &CardLayout,
-) {
+fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layout: &CardLayout) {
     card_frame_sized(layout).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let inner_h = (layout.card_h - layout.inner_pad * 2.0).max(120.0);
@@ -209,11 +205,7 @@ fn render_viewer_card(
     });
 }
 
-fn render_streamer_card(
-    ui: &mut egui::Ui,
-    next_screen: &mut Option<Screen>,
-    layout: &CardLayout,
-) {
+fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layout: &CardLayout) {
     card_frame_sized(layout).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let inner_h = (layout.card_h - layout.inner_pad * 2.0).max(120.0);

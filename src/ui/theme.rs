@@ -117,7 +117,11 @@ pub fn draw_logo_backdrop(
             .to_rgba8();
         let size = [img.width() as usize, img.height() as usize];
         let color_image = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-        ctx.load_texture("halo_bg_logo_raw", color_image, egui::TextureOptions::LINEAR)
+        ctx.load_texture(
+            "halo_bg_logo_raw",
+            color_image,
+            egui::TextureOptions::LINEAR,
+        )
     });
 
     let rect = ui.max_rect();
@@ -143,10 +147,8 @@ pub fn draw_logo_backdrop(
         (max_dim * aspect, max_dim)
     };
 
-    let logo_rect = egui::Rect::from_center_size(
-        center_base + pointer_offset,
-        Vec2::new(draw_w, draw_h),
-    );
+    let logo_rect =
+        egui::Rect::from_center_size(center_base + pointer_offset, Vec2::new(draw_w, draw_h));
 
     painter.image(
         tex.id(),
