@@ -5,12 +5,13 @@ OPSYS Desktop est une application Rust pour publier et regarder des vidéos avec
 ## Fonctionnalités actuelles
 
 - Publier un fichier vidéo depuis l’écran Streamer.
+- Diffuser une caméra Linux compatible V4L2 depuis l’écran Streamer.
 - Afficher et copier le ticket HALO de la diffusion.
 - Rejoindre une diffusion depuis l’écran Viewer avec un ticket.
 - Voir la vidéo dans le Viewer et afficher un aperçu local chez le Streamer.
 - Envoyer des messages de chat entre les participants.
 
-Le partage direct de caméra et d’écran n’est pas encore pris en charge par le publisher HALO. La détection des périphériques dans l’interface ne signifie pas qu’ils peuvent déjà être diffusés.
+Le partage d’écran et la diffusion du microphone ne sont pas encore pris en charge.
 
 ## Prérequis
 
@@ -20,6 +21,7 @@ Le partage direct de caméra et d’écran n’est pas encore pris en charge par
 - Une connexion réseau entre le Streamer et les Viewers.
 - Rust et Cargo, version stable récente. Le crate HALO utilise Rust Edition 2024.
 - FFmpeg, nécessaire à l’encodage et au décodage vidéo.
+- Pour la caméra, une caméra V4L2 sous Linux et les droits d’accès à son périphérique (`/dev/video*`).
 - Les bibliothèques système pour compiler l’interface graphique, l’audio et la capture d’écran.
 
 ### Installer les dépendances sur Debian/Ubuntu
@@ -115,12 +117,12 @@ La première compilation télécharge et compile les dépendances Rust ; elle pe
 
 1. Lance OPSYS.
 2. Choisis le mode Streamer.
-3. Sélectionne un fichier vidéo.
+3. Choisis « Fichier vidéo » pour sélectionner un fichier, ou « Caméra (Linux) » pour sélectionner un périphérique V4L2.
 4. Clique sur le bouton de démarrage.
 5. Copie le ticket affiché dans l’application.
 6. Garde OPSYS ouvert pendant toute la diffusion.
 
-HALO utilise FFmpeg pour préparer la vidéo. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
+HALO utilise FFmpeg pour préparer la vidéo. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 1280x720 et 30 images/seconde; la caméra est diffusée sans microphone. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
 
 ## Rejoindre une diffusion
 

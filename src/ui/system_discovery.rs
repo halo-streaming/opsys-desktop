@@ -32,17 +32,12 @@ impl ShareSourceOption {
 /// Détecte une caméra et les microphones connectés.
 pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     let mut devices = Vec::new();
-    let mut found_camera = false;
 
     if let Ok(entries) = fs::read_dir("/sys/class/video4linux") {
         let mut camera_entries: Vec<_> = entries.flatten().collect();
         camera_entries.sort_by_key(|entry| entry.file_name());
 
         for entry in camera_entries {
-            if found_camera {
-                break;
-            }
-
             let sys_name = entry.file_name().to_string_lossy().to_string();
             let device_path = format!("/dev/{sys_name}");
 
@@ -68,7 +63,6 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
                 connected: true,
                 enabled: false,
             });
-            found_camera = true;
         }
     }
 

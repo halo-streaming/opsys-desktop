@@ -1,4 +1,6 @@
-use crate::models::{BackendEvent, ChatMessage, StreamVisibility, TrackId, UiCommand, VideoTrack};
+use crate::models::{
+    BackendEvent, ChatMessage, StreamSourceKind, StreamVisibility, TrackId, UiCommand, VideoTrack,
+};
 use crate::ui;
 use eframe::egui;
 use std::collections::HashMap;
@@ -43,6 +45,8 @@ pub enum Screen {
         share_sources: Vec<crate::ui::system_discovery::ShareSourceOption>,
         selected_share_idx: usize,
         imported_video_path: Option<String>,
+        source_kind: StreamSourceKind,
+        selected_camera: Option<String>,
     },
     StreamerLive {
         visibility: StreamVisibility,

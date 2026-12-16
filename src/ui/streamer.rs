@@ -1,5 +1,5 @@
-use crate::app::Screen;
-use crate::models::{StreamVisibility, UiCommand};
+use crate::app::{CaptureDevice, Screen};
+use crate::models::{StreamSource, StreamSourceKind, StreamVisibility, UiCommand};
 use crate::ui::system_discovery::pick_video_file_from_computer;
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
@@ -9,10 +9,18 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
     let mut go_home = false;
 
     if let Screen::StreamerSetup {
+        devices,
         imported_video_path,
+        source_kind,
+        selected_camera,
         ..
     } = screen
     {
+        let cameras: Vec<&CaptureDevice> = devices
+            .iter()
+            .filter(|device| device.kind == "Caméra")
+            .collect();
+
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(theme::BG_APP))
             .show(ctx, |ui| {
@@ -40,8 +48,8 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
 
                                 ui.label(
                                     RichText::new(
-                                        "HALO diffuse actuellement un fichier vidéo. \
-                                         Choisissez une vidéo pour démarrer.",
+                                        "Choisissez un fichier vidéo ou une caméra pour \
+                                         démarrer la diffusion.",
                                     )
                                     .size(13.5)
                                     .color(theme::TEXT_MUTED),
@@ -51,52 +59,113 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                 ui.separator();
                                 ui.add_space(14.0);
 
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui.button("Choisir une vidéo…").clicked() {
-                                        if let Some(path) = pick_video_file_from_computer() {
-                                            *imported_video_path = Some(path);
-                                        }
-                                    }
-
-                                    if imported_video_path.is_some()
-                                        && ui.button("Retirer").clicked()
-                                    {
-                                        *imported_video_path = None;
-                                    }
+                                ui.horizontal(|ui| {
+                                    ui.selectable_value(
+                                        source_kind,
+                                        StreamSourceKind::VideoFile,
+                                        "Fichier vidéo",
+                                    );
+                                    ui.selectable_value(
+                                        source_kind,
+                                        StreamSourceKind::Camera,
+                                        "Caméra (Linux)",
+                                    );
                                 });
 
-                                if let Some(path) = imported_video_path.as_deref() {
-                                    ui.add_space(10.0);
-                                    ui.label(
-                                        RichText::new(path)
-                                            .monospace()
-                                            .size(12.5)
-                                            .color(theme::HALO_GLOW),
-                                    );
-                                } else {
-                                    ui.add_space(10.0);
-                                    ui.label(
-                                        RichText::new("Aucune vidéo sélectionnée.")
-                                            .size(12.5)
-                                            .color(theme::TEXT_MUTED),
-                                    );
+                                ui.add_space(12.0);
+                                match source_kind {
+                                    StreamSourceKind::VideoFile => {
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui.button("Choisir une vidéo…").clicked() {
+                                                if let Some(path) =
+                                                    pick_video_file_from_computer()
+                                                {
+                                                    *imported_video_path = Some(path);
+                                                }
+                                            }
+
+                                            if imported_video_path.is_some()
+                                                && ui.button("Retirer").clicked()
+                                            {
+                                                *imported_video_path = None;
+                                            }
+                                        });
+
+                                        if let Some(path) = imported_video_path.as_deref() {
+                                            ui.add_space(10.0);
+                                            ui.label(
+                                                RichText::new(path)
+                                                    .monospace()
+                                                    .size(12.5)
+                                                    .color(theme::HALO_GLOW),
+                                            );
+                                        } else {
+                                            ui.add_space(10.0);
+                                            ui.label(
+                                                RichText::new("Aucune vidéo sélectionnée.")
+                                                    .size(12.5)
+                                                    .color(theme::TEXT_MUTED),
+                                            );
+                                        }
+                                    }
+                                    StreamSourceKind::Camera => {
+                                        if cameras.is_empty() {
+                                            ui.label(
+                                                RichText::new(
+                                                    "Aucune caméra Linux détectée \
+                                                     (/dev/video*).",
+                                                )
+                                                .size(12.5)
+                                                .color(theme::TEXT_MUTED),
+                                            );
+                                            *selected_camera = None;
+                                        } else {
+                                            let selected_label = cameras
+                                                .iter()
+                                                .find(|camera| {
+                                                    selected_camera.as_deref()
+                                                        == Some(camera.id.as_str())
+                                                })
+                                                .map(|camera| camera.name.as_str())
+                                                .unwrap_or("Choisir une caméra");
+
+                                            egui::ComboBox::from_id_salt("streamer_camera")
+                                                .selected_text(selected_label)
+                                                .show_ui(ui, |ui| {
+                                                    for camera in &cameras {
+                                                        ui.selectable_value(
+                                                            selected_camera,
+                                                            Some(camera.id.clone()),
+                                                            &camera.name,
+                                                        );
+                                                    }
+                                                });
+                                            ui.add_space(8.0);
+                                            ui.label(
+                                                RichText::new(
+                                                    "La caméra est diffusée sans microphone \
+                                                     dans cette première version.",
+                                                )
+                                                .size(12.5)
+                                                .color(theme::TEXT_MUTED),
+                                            );
+                                        }
+                                    }
                                 }
 
                                 ui.add_space(18.0);
-                                ui.label(
-                                    RichText::new(
-                                        "Le partage d’écran et la caméra ne sont \
-                                         pas inclus dans cette première intégration.",
-                                    )
-                                    .size(12.5)
-                                    .color(theme::TEXT_MUTED),
-                                );
-
-                                ui.add_space(18.0);
+                                let source = match source_kind {
+                                    StreamSourceKind::VideoFile => imported_video_path
+                                        .as_ref()
+                                        .map(|path| StreamSource::VideoFile(path.into())),
+                                    StreamSourceKind::Camera => selected_camera
+                                        .as_ref()
+                                        .map(|path| StreamSource::Camera(path.into())),
+                                };
 
                                 if ui
                                     .add_enabled(
-                                        imported_video_path.is_some(),
+                                        source.is_some(),
                                         theme::primary_button(
                                             "Démarrer la diffusion",
                                             theme::HALO_ORANGE,
@@ -105,14 +174,11 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                     )
                                     .clicked()
                                 {
-                                    if let Some(path) = imported_video_path.as_ref() {
-                                        if let Err(error) = cmd_tx.send(UiCommand::StartStream {
-                                            video_path: path.into(),
-                                        }) {
-                                            eprintln!(
-                                                "Impossible d'envoyer la commande au backend : \
-                                                 {error}"
-                                            );
+                                    if let Some(source) = source {
+                                        if let Err(error) =
+                                            cmd_tx.send(UiCommand::StartStream { source })
+                                        {
+                                            eprintln!("Impossible d'envoyer la commande au backend : {error}");
                                         }
                                     }
                                 }

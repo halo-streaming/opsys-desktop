@@ -1,4 +1,4 @@
-use crate::models::{BackendEvent, TrackId, UiCommand, VideoTrack};
+use crate::models::{BackendEvent, StreamSource, TrackId, UiCommand, VideoTrack};
 use halo::{parse_ticket, subscribe, ChatMessage as HaloChatMessage, Keypair, Publisher};
 use std::process::Stdio;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
@@ -160,14 +160,17 @@ async fn receive_video(
 }
 
 fn start_publisher(
-    video_path: std::path::PathBuf,
+    source: StreamSource,
     event_tx: &Sender<BackendEvent>,
     frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
     let keypair = Keypair::new()
         .map_err(|error| format!("Impossible de charger l'identité HALO : {error:#}"))?;
-    let publisher = Publisher::bind(&video_path, keypair.node_id())
-        .map_err(|error| format!("Impossible de démarrer le publisher HALO : {error:#}"))?;
+    let publisher = match source {
+        StreamSource::VideoFile(path) => Publisher::bind(path, keypair.node_id()),
+        StreamSource::Camera(device) => Publisher::bind_camera(device, keypair.node_id()),
+    }
+    .map_err(|error| format!("Impossible de démarrer le publisher HALO : {error:#}"))?;
     let ticket = publisher.ticket().to_owned();
     let preview_addr = parse_ticket(&ticket)
         .map_err(|error| format!("Impossible de lire le ticket du publisher : {error:#}"))?;
@@ -387,7 +390,7 @@ pub fn spawn_backend_worker(
 
             loop {
                 match wait_for_work(&cmd_rx, &mut session_task).await {
-                    WorkerEvent::Command(Ok(UiCommand::StartStream { video_path })) => {
+                    WorkerEvent::Command(Ok(UiCommand::StartStream { source })) => {
                         if session_task.is_some() {
                             let _ = event_tx.send(BackendEvent::BackendError {
                                 reason: "Une session est déjà active.".into(),
@@ -396,7 +399,7 @@ pub fn spawn_backend_worker(
                         }
 
                         frame_tx.send_replace(None);
-                        match start_publisher(video_path, &event_tx, frame_tx.clone()) {
+                        match start_publisher(source, &event_tx, frame_tx.clone()) {
                             Ok(task) => {
                                 session_task = Some(task);
                                 viewer_session = false;

@@ -1,5 +1,5 @@
 use crate::app::{CaptureDevice, Screen};
-use crate::models::StreamVisibility;
+use crate::models::{StreamSourceKind, StreamVisibility};
 use crate::ui::system_discovery::{discover_connected_devices, discover_share_sources};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Margin, RichText, Rounding, Shadow, Stroke, Vec2};
@@ -246,6 +246,8 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, lay
                         share_sources,
                         selected_share_idx: 0,
                         imported_video_path: None,
+                        source_kind: StreamSourceKind::VideoFile,
+                        selected_camera: None,
                     });
                 }
             });

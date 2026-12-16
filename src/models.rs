@@ -23,6 +23,18 @@ pub enum StreamVisibility {
     Public,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamSourceKind {
+    VideoFile,
+    Camera,
+}
+
+#[derive(Debug, Clone)]
+pub enum StreamSource {
+    VideoFile(std::path::PathBuf),
+    Camera(std::path::PathBuf),
+}
+
 #[derive(Debug, Clone)]
 pub enum UiCommand {
     ConnectWithTicket {
@@ -30,7 +42,7 @@ pub enum UiCommand {
         viewer_name_hint: String,
     },
     StartStream {
-        video_path: std::path::PathBuf,
+        source: StreamSource,
     },
     SendChat {
         content: String,
