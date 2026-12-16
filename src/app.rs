@@ -219,7 +219,7 @@ impl eframe::App for HaloApp {
             &self.screen,
             Screen::ViewerLive { .. } | Screen::StreamerLive { .. }
         ) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
 
         if let Some(message) = self.backend_error.clone() {

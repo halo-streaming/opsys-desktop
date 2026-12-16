@@ -122,7 +122,7 @@ La première compilation télécharge et compile les dépendances Rust ; elle pe
 5. Copie le ticket affiché dans l’application.
 6. Garde OPSYS ouvert pendant toute la diffusion.
 
-HALO utilise FFmpeg pour préparer la vidéo. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 1280x720 et 30 images/seconde; la caméra est diffusée sans microphone. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
+HALO utilise FFmpeg pour préparer la vidéo. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 640x480 et 30 images/seconde avec des buffers réduits pour limiter la latence; la caméra est diffusée sans microphone. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
 
 ## Rejoindre une diffusion
 
