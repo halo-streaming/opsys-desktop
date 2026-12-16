@@ -3,7 +3,7 @@ mod models;
 mod protocol_bridge;
 mod ui;
 
-use app::OpsysApp;
+use app::HaloApp;
 use eframe::egui;
 use std::sync::mpsc;
 
@@ -14,13 +14,18 @@ fn main() -> eframe::Result<()> {
     protocol_bridge::spawn_backend_worker(cmd_rx, event_tx);
 
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 700.0])
+            .with_min_inner_size([420.0, 520.0]),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Opsys Desktop",
+        "Opsys",
         options,
-        Box::new(|_cc| Ok(Box::new(OpsysApp::new(cmd_tx, event_rx)))),
+        Box::new(|cc| {
+            ui::theme::apply_opsys_theme(&cc.egui_ctx);
+            Ok(Box::new(HaloApp::new(cmd_tx, event_rx)))
+        }),
     )
 }

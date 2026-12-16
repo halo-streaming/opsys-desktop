@@ -4,6 +4,22 @@ use eframe::egui;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShareTargetKind {
+    EntireScreen,
+    WindowOrApp,
+    Game,
+}
+
+#[derive(Clone, Debug)]
+pub struct CaptureDevice {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub connected: bool,
+    pub enabled: bool,
+}
+
 pub enum Screen {
     Home,
     ViewerSetup {
@@ -21,7 +37,11 @@ pub enum Screen {
     },
     StreamerSetup {
         visibility: StreamVisibility,
-        available_devices: Vec<(String, bool)>,
+        devices: Vec<CaptureDevice>,
+        share_enabled: bool,
+        share_sources: Vec<crate::ui::system_discovery::ShareSourceOption>,
+        selected_share_idx: usize,
+        imported_video_path: Option<String>,
     },
     StreamerLive {
         visibility: StreamVisibility,
@@ -34,21 +54,25 @@ pub enum Screen {
     },
 }
 
-pub struct OpsysApp {
+pub struct HaloApp {
     pub screen: Screen,
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
+    pub logo_tex: Option<egui::TextureHandle>,
+    pub backend_error: Option<String>,
 }
 
-
-impl OpsysApp {
+impl HaloApp {
     pub fn new(cmd_tx: Sender<UiCommand>, event_rx: Receiver<BackendEvent>) -> Self {
         Self {
             screen: Screen::Home,
             cmd_tx,
             event_rx,
+            logo_tex: None,
+            backend_error: None,
         }
     }
+    
 
     fn process_backend_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.event_rx.try_recv() {
@@ -138,6 +162,9 @@ impl OpsysApp {
                     }
                     _ => {}
                 },
+                BackendEvent::ChatSendFailed { reason } => {
+                    self.backend_error = Some(reason);
+                }
                 BackendEvent::StreamEnded { reason } => {
                     self.screen = Screen::ViewerSetup {
                         ticket_input: String::new(),
@@ -145,6 +172,30 @@ impl OpsysApp {
                         connecting: false,
                         error_popup: Some(reason),
                     };
+                }
+                BackendEvent::BackendError { reason } => {
+                    if matches!(&self.screen, Screen::StreamerLive { .. }) {
+                        self.screen = Screen::Home;
+                    }
+                    self.backend_error = Some(reason);
+                }
+                BackendEvent::StreamerPreviewFrame(track) => {
+                    let texture = upload_track_texture(ctx, &track);
+
+                    if let Screen::StreamerLive {
+                        selected_track,
+                        tracks,
+                        textures,
+                        ..
+                    } = &mut self.screen
+                    {
+                        if selected_track.is_none() {
+                            *selected_track = Some(track.id.clone());
+                        }
+
+                        textures.insert(track.id.clone(), texture);
+                        tracks.insert(track.id.clone(), track);
+                    }
                 }
             }
         }
@@ -156,13 +207,38 @@ fn upload_track_texture(ctx: &egui::Context, track: &VideoTrack) -> egui::Textur
     ctx.load_texture(&track.id.0, image, egui::TextureOptions::LINEAR)
 }
 
-impl eframe::App for OpsysApp {
+impl eframe::App for HaloApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_backend_events(ctx);
 
+        if matches!(
+            &self.screen,
+            Screen::ViewerLive { .. } | Screen::StreamerLive { .. }
+        ) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        }
+
+        if let Some(message) = self.backend_error.clone() {
+            let mut close = false;
+
+            egui::Window::new("Erreur du backend")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label(message);
+                    if ui.button("Fermer").clicked() {
+                        close = true;
+                    }
+                });
+
+            if close {
+                self.backend_error = None;
+            }
+        }
+
         match &mut self.screen {
             Screen::Home => {
-                if let Some(next_screen) = ui::home::render(ctx) {
+                if let Some(next_screen) = ui::home::render(ctx, &mut self.logo_tex) {
                     self.screen = next_screen;
                 }
             }
