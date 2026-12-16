@@ -50,7 +50,6 @@ pub enum BackendEvent {
         ticket: String,
         active_tracks: Vec<VideoTrack>,
     },
-    TrackUpdated(VideoTrack),
     TrackRemoved(TrackId),
     ChatReceived(ChatMessage),
     ChatSendFailed {
@@ -62,5 +61,4 @@ pub enum BackendEvent {
     BackendError {
         reason: String,
     },
-    StreamerPreviewFrame(VideoTrack),
 }
