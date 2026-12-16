@@ -22,9 +22,25 @@ jobs:
       with:
         repository: halo-streaming/halo
         path: halo
+    - name: Cache Rust dependencies
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          opsys-desktop/target
+        key: ${{ runner.os }}-cargo-${{ hashFiles('opsys-desktop/Cargo.lock', 'opsys-desktop/Cargo.toml', 'halo/Cargo.lock', 'halo/Cargo.toml') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-
+    - name: Check formatting
+      run: cargo fmt --all -- --check
+      working-directory: opsys-desktop
     - name: Build
-      run: cargo build --verbose
+      run: cargo build --verbose --locked
+      working-directory: opsys-desktop
+    - name: Run Clippy
+      run: cargo clippy --all-targets --locked
       working-directory: opsys-desktop
     - name: Run tests
-      run: cargo test --verbose
+      run: cargo test --verbose --locked
       working-directory: opsys-desktop

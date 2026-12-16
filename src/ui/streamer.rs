@@ -54,8 +54,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                 ui.horizontal_wrapped(|ui| {
                                     if ui.button("Choisir une vidéo…").clicked() {
                                         if let Some(path) = pick_video_file_from_computer() {
-                                            *imported_video_path =
-                                                Some(path);
+                                            *imported_video_path = Some(path);
                                         }
                                     }
 
@@ -95,7 +94,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
 
                                 ui.add_space(18.0);
 
-                                                                if ui
+                                if ui
                                     .add_enabled(
                                         imported_video_path.is_some(),
                                         theme::primary_button(

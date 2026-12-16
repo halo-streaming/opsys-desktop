@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
 const FRAME_WIDTH: usize = 640;
@@ -60,6 +60,7 @@ fn send_event(event_tx: &Sender<BackendEvent>, event: BackendEvent) -> Result<()
 async fn decode_frames<R>(
     mut stdout: R,
     event_tx: Sender<BackendEvent>,
+    frame_tx: watch::Sender<Option<VideoTrack>>,
     viewer_name: String,
     streamer_preview: bool,
 ) -> Result<(), String>
@@ -88,17 +89,15 @@ where
             rgba: frame.clone(),
         };
 
-        if streamer_preview {
-            send_event(&event_tx, BackendEvent::StreamerPreviewFrame(track))?;
-        } else if first_frame {
+        if !streamer_preview && first_frame {
             send_event(
                 &event_tx,
                 BackendEvent::ViewerConnected {
-                    initial_tracks: vec![track],
+                    initial_tracks: vec![track.clone()],
                 },
             )?;
         } else {
-            send_event(&event_tx, BackendEvent::TrackUpdated(track))?;
+            frame_tx.send_replace(Some(track));
         }
 
         first_frame = false;
@@ -108,6 +107,7 @@ where
 async fn receive_video(
     addr: std::net::SocketAddr,
     event_tx: Sender<BackendEvent>,
+    frame_tx: watch::Sender<Option<VideoTrack>>,
     viewer_name: String,
     streamer_preview: bool,
 ) -> Result<(), String> {
@@ -151,7 +151,7 @@ async fn receive_video(
                 .await
                 .map_err(|error| format!("Erreur d'abonnement HALO : {error:#}"))
         },
-        decode_frames(stdout, event_tx, viewer_name, streamer_preview)
+        decode_frames(stdout, event_tx, frame_tx, viewer_name, streamer_preview)
     )
     .map(|_| ());
 
@@ -162,6 +162,7 @@ async fn receive_video(
 fn start_publisher(
     video_path: std::path::PathBuf,
     event_tx: &Sender<BackendEvent>,
+    frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
     let keypair = Keypair::new()
         .map_err(|error| format!("Impossible de charger l'identité HALO : {error:#}"))?;
@@ -197,6 +198,7 @@ fn start_publisher(
         let preview_task = receive_video(
             preview_addr,
             preview_event_tx,
+            frame_tx,
             "Aperçu local".to_owned(),
             true,
         );
@@ -247,6 +249,7 @@ fn start_viewer(
     ticket: String,
     viewer_name: String,
     event_tx: &Sender<BackendEvent>,
+    frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
     let addr =
         parse_ticket(ticket.trim()).map_err(|error| format!("Ticket HALO invalide : {error:#}"))?;
@@ -264,7 +267,7 @@ fn start_viewer(
 
     let task = tokio::spawn(async move {
         tokio::try_join!(
-            receive_video(addr, event_tx.clone(), viewer_name, false),
+            receive_video(addr, event_tx.clone(), frame_tx, viewer_name, false),
             run_viewer_chat(addr, chat_author, chat_sender_id, chat_rx, event_tx)
         )
         .map(|_| ())
@@ -359,7 +362,11 @@ async fn run_viewer_chat(
     }
 }
 
-pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<BackendEvent>) {
+pub fn spawn_backend_worker(
+    cmd_rx: Receiver<UiCommand>,
+    event_tx: Sender<BackendEvent>,
+    frame_tx: watch::Sender<Option<VideoTrack>>,
+) {
     thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -388,7 +395,8 @@ pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<Backen
                             continue;
                         }
 
-                        match start_publisher(video_path, &event_tx) {
+                        frame_tx.send_replace(None);
+                        match start_publisher(video_path, &event_tx, frame_tx.clone()) {
                             Ok(task) => {
                                 session_task = Some(task);
                                 viewer_session = false;
@@ -410,7 +418,8 @@ pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<Backen
                             continue;
                         }
 
-                        match start_viewer(ticket, viewer_name_hint, &event_tx) {
+                        frame_tx.send_replace(None);
+                        match start_viewer(ticket, viewer_name_hint, &event_tx, frame_tx.clone()) {
                             Ok(task) => {
                                 session_task = Some(task);
                                 viewer_session = true;
@@ -422,6 +431,7 @@ pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<Backen
                     }
 
                     WorkerEvent::Command(Ok(UiCommand::Disconnect)) => {
+                        frame_tx.send_replace(None);
                         if let Some(task) = session_task.take() {
                             task.task.abort();
                         }
@@ -447,6 +457,7 @@ pub fn spawn_backend_worker(cmd_rx: Receiver<UiCommand>, event_tx: Sender<Backen
                     WorkerEvent::Command(Err(TryRecvError::Empty)) => {}
 
                     WorkerEvent::Session(result) => {
+                        frame_tx.send_replace(None);
                         session_task = None;
 
                         let reason = match result {

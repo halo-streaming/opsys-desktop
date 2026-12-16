@@ -3,6 +3,7 @@ use crate::ui;
 use eframe::egui;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
+use tokio::sync::watch;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShareTargetKind {
@@ -58,21 +59,26 @@ pub struct HaloApp {
     pub screen: Screen,
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
+    pub frame_rx: watch::Receiver<Option<VideoTrack>>,
     pub logo_tex: Option<egui::TextureHandle>,
     pub backend_error: Option<String>,
 }
 
 impl HaloApp {
-    pub fn new(cmd_tx: Sender<UiCommand>, event_rx: Receiver<BackendEvent>) -> Self {
+    pub fn new(
+        cmd_tx: Sender<UiCommand>,
+        event_rx: Receiver<BackendEvent>,
+        frame_rx: watch::Receiver<Option<VideoTrack>>,
+    ) -> Self {
         Self {
             screen: Screen::Home,
             cmd_tx,
             event_rx,
+            frame_rx,
             logo_tex: None,
             backend_error: None,
         }
     }
-    
 
     fn process_backend_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.event_rx.try_recv() {
@@ -129,21 +135,6 @@ impl HaloApp {
                         chat_draft: String::new(),
                     };
                 }
-                BackendEvent::TrackUpdated(track) => {
-                    let tex = upload_track_texture(ctx, &track);
-                    match &mut self.screen {
-                        Screen::ViewerLive {
-                            tracks, textures, ..
-                        }
-                        | Screen::StreamerLive {
-                            tracks, textures, ..
-                        } => {
-                            textures.insert(track.id.clone(), tex);
-                            tracks.insert(track.id.clone(), track);
-                        }
-                        _ => {}
-                    }
-                }
                 BackendEvent::TrackRemoved(id) => match &mut self.screen {
                     Screen::ViewerLive {
                         tracks, textures, ..
@@ -179,23 +170,32 @@ impl HaloApp {
                     }
                     self.backend_error = Some(reason);
                 }
-                BackendEvent::StreamerPreviewFrame(track) => {
-                    let texture = upload_track_texture(ctx, &track);
+            }
+        }
 
-                    if let Screen::StreamerLive {
+        if matches!(self.frame_rx.has_changed(), Ok(true)) {
+            if let Some(track) = self.frame_rx.borrow_and_update().clone() {
+                let texture = upload_track_texture(ctx, &track);
+                match &mut self.screen {
+                    Screen::ViewerLive {
+                        tracks, textures, ..
+                    } => {
+                        textures.insert(track.id.clone(), texture);
+                        tracks.insert(track.id.clone(), track);
+                    }
+                    Screen::StreamerLive {
                         selected_track,
                         tracks,
                         textures,
                         ..
-                    } = &mut self.screen
-                    {
+                    } => {
                         if selected_track.is_none() {
                             *selected_track = Some(track.id.clone());
                         }
-
                         textures.insert(track.id.clone(), texture);
                         tracks.insert(track.id.clone(), track);
                     }
+                    _ => {}
                 }
             }
         }

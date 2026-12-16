@@ -81,7 +81,9 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                 );
 
                                 ui.add_space(14.0);
-                                ui.label(RichText::new("Identifiant / Pseudo (indicatif)").strong());
+                                ui.label(
+                                    RichText::new("Identifiant / Pseudo (indicatif)").strong(),
+                                );
                                 ui.add_sized(
                                     [ui.available_width(), 36.0],
                                     egui::TextEdit::singleline(viewer_name_hint)
