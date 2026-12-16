@@ -16,7 +16,15 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        path: opsys-desktop
+    - uses: actions/checkout@v4
+      with:
+        repository: halo-streaming/halo
+        path: halo
     - name: Build
       run: cargo build --verbose
+      working-directory: opsys-desktop
     - name: Run tests
       run: cargo test --verbose
+      working-directory: opsys-desktop
