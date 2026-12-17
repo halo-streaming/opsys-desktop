@@ -69,6 +69,8 @@ pub struct HaloApp {
     pub event_rx: Receiver<BackendEvent>,
     pub frame_rx: watch::Receiver<Option<VideoTrack>>,
     pub logo_tex: Option<egui::TextureHandle>,
+    pub microphone_tex: Option<egui::TextureHandle>,
+    pub microphone_muted_tex: Option<egui::TextureHandle>,
     pub backend_error: Option<String>,
 }
 
@@ -84,6 +86,8 @@ impl HaloApp {
             event_rx,
             frame_rx,
             logo_tex: None,
+            microphone_tex: None,
+            microphone_muted_tex: None,
             backend_error: None,
         }
     }
@@ -272,7 +276,13 @@ impl eframe::App for HaloApp {
                 ui::streamer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
             }
             Screen::StreamerLive { .. } => {
-                ui::streamer::render_live(ctx, &mut self.screen, &self.cmd_tx);
+                ui::streamer::render_live(
+                    ctx,
+                    &mut self.screen,
+                    &self.cmd_tx,
+                    &mut self.microphone_tex,
+                    &mut self.microphone_muted_tex,
+                );
             }
         }
     }

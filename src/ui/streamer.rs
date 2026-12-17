@@ -5,6 +5,9 @@ use crate::ui::theme;
 use eframe::egui::{self, RichText};
 use std::sync::mpsc::Sender;
 
+const MICROPHONE_ICON: &[u8] = include_bytes!("../../assets/micro.png");
+const MICROPHONE_MUTED_ICON: &[u8] = include_bytes!("../../assets/micro_couper.png");
+
 pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
     let mut go_home = false;
 
@@ -238,7 +241,13 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
     }
 }
 
-pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
+pub fn render_live(
+    ctx: &egui::Context,
+    screen: &mut Screen,
+    cmd_tx: &Sender<UiCommand>,
+    microphone_tex: &mut Option<egui::TextureHandle>,
+    microphone_muted_tex: &mut Option<egui::TextureHandle>,
+) {
     let mut stop = false;
     let screen_rect = ctx.screen_rect();
     let is_wide = screen_rect.width() >= 820.0;
@@ -286,22 +295,6 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
                     ctx.copy_text(ticket.clone());
                 }
 
-                if *microphone_available
-                    && ui
-                        .button(if *microphone_enabled {
-                            "Couper le micro"
-                        } else {
-                            "Activer le micro"
-                        })
-                        .clicked()
-                {
-                    if let Err(error) =
-                        cmd_tx.send(UiCommand::SetMicrophoneEnabled(!*microphone_enabled))
-                    {
-                        eprintln!("Impossible de modifier l'état du microphone : {error}");
-                    }
-                }
-
                 if ui
                     .add(theme::primary_button(
                         "Arrêter",
@@ -332,6 +325,43 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
                 });
         }
 
+        if *microphone_available {
+            let icon = if *microphone_enabled {
+                load_microphone_icon(ctx, microphone_tex, "microphone_enabled", MICROPHONE_ICON)
+            } else {
+                load_microphone_icon(
+                    ctx,
+                    microphone_muted_tex,
+                    "microphone_disabled",
+                    MICROPHONE_MUTED_ICON,
+                )
+            };
+            egui::TopBottomPanel::bottom("streamer_microphone_controls")
+                .exact_height(56.0)
+                .show(ctx, |ui| {
+                    ui.vertical_centered(|ui| {
+                        let button = egui::ImageButton::new((icon.id(), egui::vec2(40.0, 40.0)))
+                            .frame(false)
+                            .rounding(egui::Rounding::same(8.0));
+                        if ui
+                            .add(button)
+                            .on_hover_text(if *microphone_enabled {
+                                "Désactiver le microphone"
+                            } else {
+                                "Activer le microphone"
+                            })
+                            .clicked()
+                        {
+                            if let Err(error) =
+                                cmd_tx.send(UiCommand::SetMicrophoneEnabled(!*microphone_enabled))
+                            {
+                                eprintln!("Impossible de modifier l'état du microphone : {error}");
+                            }
+                        }
+                    });
+                });
+        }
+
         egui::CentralPanel::default().show(ctx, |ui| {
             if tracks.is_empty() {
                 ui.vertical_centered(|ui| {
@@ -354,4 +384,20 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
         }
         *screen = Screen::Home;
     }
+}
+
+fn load_microphone_icon<'a>(
+    ctx: &egui::Context,
+    texture: &'a mut Option<egui::TextureHandle>,
+    name: &str,
+    bytes: &[u8],
+) -> &'a egui::TextureHandle {
+    texture.get_or_insert_with(|| {
+        let image = image::load_from_memory(bytes)
+            .expect("Impossible de décoder l’icône du microphone")
+            .to_rgba8();
+        let size = [image.width() as usize, image.height() as usize];
+        let color_image = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+        ctx.load_texture(name, color_image, egui::TextureOptions::LINEAR)
+    })
 }

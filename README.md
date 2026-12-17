@@ -124,7 +124,7 @@ La première compilation télécharge et compile les dépendances Rust ; elle pe
 4. Choisis éventuellement un microphone. Il reste coupé par défaut; coche « Activer au démarrage » si tu veux l’activer immédiatement.
 5. Clique sur le bouton de démarrage.
 6. Copie le ticket affiché dans l’application.
-7. Pendant la diffusion, utilise le bouton du microphone pour l’activer ou le couper sans reconnecter les spectateurs.
+7. Pendant la diffusion, utilise le bouton avec l’icône du microphone sous l’aperçu caméra pour l’activer ou le couper sans reconnecter les spectateurs.
 8. Garde OPSYS ouvert pendant toute la diffusion.
 
 HALO utilise FFmpeg pour préparer la vidéo et l’audio. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 640x480 et 30 images/seconde avec des buffers réduits pour limiter la latence. Lorsqu’un microphone sélectionné est coupé, un flux silencieux est envoyé afin que les spectateurs n’aient pas à se reconnecter lorsqu’il est réactivé.
