@@ -6,12 +6,14 @@ OPSYS Desktop est une application Rust pour publier et regarder des vidéos avec
 
 - Publier un fichier vidéo depuis l’écran Streamer.
 - Diffuser une caméra Linux compatible V4L2 depuis l’écran Streamer.
+- Sélectionner un microphone avant la diffusion et l’activer au démarrage ou plus tard.
+- Activer ou couper le microphone pendant une diffusion sans interrompre la vidéo.
 - Afficher et copier le ticket HALO de la diffusion.
 - Rejoindre une diffusion depuis l’écran Viewer avec un ticket.
 - Voir la vidéo dans le Viewer et afficher un aperçu local chez le Streamer.
 - Envoyer des messages de chat entre les participants.
 
-Le partage d’écran et la diffusion du microphone ne sont pas encore pris en charge.
+Le partage d’écran n’est pas encore pris en charge.
 
 ## Prérequis
 
@@ -21,6 +23,7 @@ Le partage d’écran et la diffusion du microphone ne sont pas encore pris en c
 - Une connexion réseau entre le Streamer et les Viewers.
 - Rust et Cargo, version stable récente. Le crate HALO utilise Rust Edition 2024.
 - FFmpeg, nécessaire à l’encodage et au décodage vidéo.
+- Un périphérique audio d’entrée pour diffuser sa voix et un périphérique de sortie pour l’entendre.
 - Pour la caméra, une caméra V4L2 sous Linux et les droits d’accès à son périphérique (`/dev/video*`).
 - Les bibliothèques système pour compiler l’interface graphique, l’audio et la capture d’écran.
 
@@ -118,11 +121,13 @@ La première compilation télécharge et compile les dépendances Rust ; elle pe
 1. Lance OPSYS.
 2. Choisis le mode Streamer.
 3. Choisis « Fichier vidéo » pour sélectionner un fichier, ou « Caméra (Linux) » pour sélectionner un périphérique V4L2.
-4. Clique sur le bouton de démarrage.
-5. Copie le ticket affiché dans l’application.
-6. Garde OPSYS ouvert pendant toute la diffusion.
+4. Choisis éventuellement un microphone. Il reste coupé par défaut; coche « Activer au démarrage » si tu veux l’activer immédiatement.
+5. Clique sur le bouton de démarrage.
+6. Copie le ticket affiché dans l’application.
+7. Pendant la diffusion, utilise le bouton du microphone pour l’activer ou le couper sans reconnecter les spectateurs.
+8. Garde OPSYS ouvert pendant toute la diffusion.
 
-HALO utilise FFmpeg pour préparer la vidéo. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 640x480 et 30 images/seconde avec des buffers réduits pour limiter la latence; la caméra est diffusée sans microphone. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
+HALO utilise FFmpeg pour préparer la vidéo et l’audio. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 640x480 et 30 images/seconde avec des buffers réduits pour limiter la latence. Lorsqu’un microphone sélectionné est coupé, un flux silencieux est envoyé afin que les spectateurs n’aient pas à se reconnecter lorsqu’il est réactivé.
 
 ## Rejoindre une diffusion
 
@@ -131,7 +136,7 @@ HALO utilise FFmpeg pour préparer la vidéo. En mode caméra, FFmpeg ouvre le p
 3. Colle le ticket fourni par le Streamer.
 4. Clique sur le bouton de connexion.
 
-FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’utilise pour décoder le flux reçu avant de l’afficher.
+FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’utilise pour décoder la vidéo et l’audio du flux reçu.
 
 ## Réseau et ticket HALO
 

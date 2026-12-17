@@ -248,6 +248,8 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, lay
                         imported_video_path: None,
                         source_kind: StreamSourceKind::VideoFile,
                         selected_camera: None,
+                        selected_microphone: None,
+                        microphone_enabled: false,
                     });
                 }
             });

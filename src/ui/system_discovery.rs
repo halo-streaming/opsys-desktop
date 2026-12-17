@@ -70,11 +70,11 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     if let Ok(input_devices) = host.input_devices() {
         let mut seen_microphones = HashSet::new();
 
-        for (index, device) in input_devices.enumerate() {
+        for device in input_devices {
             let label = device
                 .description()
                 .map(|description| description.to_string())
-                .unwrap_or_else(|_| format!("Microphone #{}", index + 1));
+                .unwrap_or_else(|_| "Microphone inconnu".to_owned());
 
             let clean_label = label.trim().trim_end_matches(',').to_string();
             let lower_label = clean_label.to_lowercase();
@@ -92,7 +92,7 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
             }
 
             devices.push(CaptureDevice {
-                id: format!("mic_{index}_{clean_label}"),
+                id: clean_label.clone(),
                 name: clean_label,
                 kind: "Micro".to_string(),
                 connected: true,

@@ -47,6 +47,8 @@ pub enum Screen {
         imported_video_path: Option<String>,
         source_kind: StreamSourceKind,
         selected_camera: Option<String>,
+        selected_microphone: Option<String>,
+        microphone_enabled: bool,
     },
     StreamerLive {
         visibility: StreamVisibility,
@@ -56,6 +58,8 @@ pub enum Screen {
         textures: HashMap<TrackId, egui::TextureHandle>,
         chat: Vec<ChatMessage>,
         chat_draft: String,
+        microphone_available: bool,
+        microphone_enabled: bool,
     },
 }
 
@@ -117,6 +121,8 @@ impl HaloApp {
                 BackendEvent::StreamStarted {
                     ticket,
                     active_tracks,
+                    microphone_available,
+                    microphone_enabled,
                 } => {
                     let visibility = match &self.screen {
                         Screen::StreamerSetup { visibility, .. } => visibility.clone(),
@@ -137,7 +143,17 @@ impl HaloApp {
                         textures,
                         chat: vec![],
                         chat_draft: String::new(),
+                        microphone_available,
+                        microphone_enabled,
                     };
+                }
+                BackendEvent::MicrophoneStateChanged { enabled } => {
+                    if let Screen::StreamerLive {
+                        microphone_enabled, ..
+                    } = &mut self.screen
+                    {
+                        *microphone_enabled = enabled;
+                    }
                 }
                 BackendEvent::TrackRemoved(id) => match &mut self.screen {
                     Screen::ViewerLive {

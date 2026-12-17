@@ -13,12 +13,18 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
         imported_video_path,
         source_kind,
         selected_camera,
+        selected_microphone,
+        microphone_enabled,
         ..
     } = screen
     {
         let cameras: Vec<&CaptureDevice> = devices
             .iter()
             .filter(|device| device.kind == "Caméra")
+            .collect();
+        let microphones: Vec<&CaptureDevice> = devices
+            .iter()
+            .filter(|device| device.kind == "Micro")
             .collect();
 
         egui::CentralPanel::default()
@@ -143,8 +149,8 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                             ui.add_space(8.0);
                                             ui.label(
                                                 RichText::new(
-                                                    "La caméra est diffusée sans microphone \
-                                                     dans cette première version.",
+                                                    "Vous pouvez choisir un microphone ci-dessous \
+                                                     et l’activer pendant la diffusion.",
                                                 )
                                                 .size(12.5)
                                                 .color(theme::TEXT_MUTED),
@@ -152,6 +158,40 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                         }
                                     }
                                 }
+
+                                ui.add_space(18.0);
+                                ui.separator();
+                                ui.add_space(12.0);
+                                ui.label(
+                                    RichText::new("Microphone")
+                                        .size(15.0)
+                                        .strong()
+                                        .color(theme::TEXT_PRIMARY),
+                                );
+                                let selected_microphone_label = selected_microphone
+                                    .as_deref()
+                                    .and_then(|id| microphones.iter().find(|mic| mic.id == id))
+                                    .map(|microphone| microphone.name.as_str())
+                                    .unwrap_or("Sans microphone");
+                                egui::ComboBox::from_id_salt("streamer_microphone")
+                                    .selected_text(selected_microphone_label)
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            selected_microphone,
+                                            None,
+                                            "Sans microphone",
+                                        );
+                                        for microphone in &microphones {
+                                            ui.selectable_value(
+                                                selected_microphone,
+                                                Some(microphone.id.clone()),
+                                                &microphone.name,
+                                            );
+                                        }
+                                    });
+                                ui.add_enabled_ui(selected_microphone.is_some(), |ui| {
+                                    ui.checkbox(microphone_enabled, "Activer au démarrage");
+                                });
 
                                 ui.add_space(18.0);
                                 let source = match source_kind {
@@ -176,7 +216,11 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                 {
                                     if let Some(source) = source {
                                         if let Err(error) =
-                                            cmd_tx.send(UiCommand::StartStream { source })
+                                            cmd_tx.send(UiCommand::StartStream {
+                                                source,
+                                                microphone: selected_microphone.clone(),
+                                                microphone_enabled: *microphone_enabled,
+                                            })
                                         {
                                             eprintln!("Impossible d'envoyer la commande au backend : {error}");
                                         }
@@ -207,6 +251,8 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
         textures,
         chat,
         chat_draft,
+        microphone_available,
+        microphone_enabled,
         ..
     } = screen
     {
@@ -238,6 +284,22 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
 
                 if ui.small_button("Copier").clicked() {
                     ctx.copy_text(ticket.clone());
+                }
+
+                if *microphone_available
+                    && ui
+                        .button(if *microphone_enabled {
+                            "Couper le micro"
+                        } else {
+                            "Activer le micro"
+                        })
+                        .clicked()
+                {
+                    if let Err(error) =
+                        cmd_tx.send(UiCommand::SetMicrophoneEnabled(!*microphone_enabled))
+                    {
+                        eprintln!("Impossible de modifier l'état du microphone : {error}");
+                    }
                 }
 
                 if ui

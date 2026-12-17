@@ -43,7 +43,10 @@ pub enum UiCommand {
     },
     StartStream {
         source: StreamSource,
+        microphone: Option<String>,
+        microphone_enabled: bool,
     },
+    SetMicrophoneEnabled(bool),
     SendChat {
         content: String,
     },
@@ -61,6 +64,11 @@ pub enum BackendEvent {
     StreamStarted {
         ticket: String,
         active_tracks: Vec<VideoTrack>,
+        microphone_available: bool,
+        microphone_enabled: bool,
+    },
+    MicrophoneStateChanged {
+        enabled: bool,
     },
     TrackRemoved(TrackId),
     ChatReceived(ChatMessage),
