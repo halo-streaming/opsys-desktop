@@ -40,11 +40,13 @@ pub enum UiCommand {
     ConnectWithTicket {
         ticket: String,
         viewer_name_hint: String,
+        discovery_addr: String,
     },
     StartStream {
         source: StreamSource,
         microphone: Option<String>,
         microphone_enabled: bool,
+        discovery_addr: String,
     },
     SetMicrophoneEnabled(bool),
     SendChat {

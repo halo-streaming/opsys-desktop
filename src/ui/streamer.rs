@@ -8,7 +8,12 @@ use std::sync::mpsc::Sender;
 const MICROPHONE_ICON: &[u8] = include_bytes!("../../assets/micro.png");
 const MICROPHONE_MUTED_ICON: &[u8] = include_bytes!("../../assets/micro_couper.png");
 
-pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
+pub fn render_setup(
+    ctx: &egui::Context,
+    screen: &mut Screen,
+    cmd_tx: &Sender<UiCommand>,
+    discovery_addr: &str,
+) {
     let mut go_home = false;
 
     if let Screen::StreamerSetup {
@@ -223,6 +228,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                                 source,
                                                 microphone: selected_microphone.clone(),
                                                 microphone_enabled: *microphone_enabled,
+                                                discovery_addr: discovery_addr.trim().to_string(),
                                             })
                                         {
                                             eprintln!("Impossible d'envoyer la commande au backend : {error}");

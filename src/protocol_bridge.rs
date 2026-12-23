@@ -2,7 +2,8 @@ use crate::models::{BackendEvent, StreamSource, TrackId, UiCommand, VideoTrack};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
 use halo::{
-    parse_ticket, subscribe, AudioInput, ChatMessage as HaloChatMessage, Keypair, Publisher,
+    decode_ticket, parse_ticket, request_peer_connect, subscribe, subscribe_with_discovery,
+    AudioInput, ChatMessage as HaloChatMessage, Keypair, Publisher, Ticket,
 };
 use std::collections::VecDeque;
 use std::process::Stdio;
@@ -20,6 +21,17 @@ use tokio::task::JoinHandle;
 const FRAME_WIDTH: usize = 640;
 const FRAME_HEIGHT: usize = 360;
 const FRAME_BYTES: usize = FRAME_WIDTH * FRAME_HEIGHT * 4;
+
+fn parse_discovery_addr(value: &str) -> Result<Option<std::net::SocketAddr>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    value
+        .parse()
+        .map(Some)
+        .map_err(|error| format!("Adresse HALO Discovery invalide ({value}) : {error}"))
+}
 
 struct SessionTask {
     task: JoinHandle<Result<(), String>>,
@@ -230,6 +242,7 @@ where
 
 async fn receive_video(
     addr: std::net::SocketAddr,
+    discovery: Option<(Ticket, [u8; 32], std::net::SocketAddr)>,
     event_tx: Sender<BackendEvent>,
     frame_tx: watch::Sender<Option<VideoTrack>>,
     viewer_name: String,
@@ -281,9 +294,13 @@ async fn receive_video(
 
     let result = tokio::try_join!(
         async {
-            subscribe(addr, stdin)
-                .await
-                .map_err(|error| format!("Erreur d'abonnement HALO : {error:#}"))
+            match discovery {
+                Some((ticket, node_id, server)) => {
+                    subscribe_with_discovery(&ticket, node_id, stdin, Some(server)).await
+                }
+                None => subscribe(addr, stdin).await,
+            }
+            .map_err(|error| format!("Erreur d'abonnement HALO : {error:#}"))
         },
         decode_frames(stdout, event_tx, frame_tx, viewer_name, streamer_preview)
     )
@@ -445,6 +462,7 @@ where
 
 async fn receive_audio(
     addr: std::net::SocketAddr,
+    discovery: Option<(Ticket, [u8; 32], std::net::SocketAddr)>,
     event_tx: Sender<BackendEvent>,
 ) -> Result<(), String> {
     let output = start_audio_output(event_tx.clone())?;
@@ -494,8 +512,16 @@ async fn receive_audio(
         .stdout
         .take()
         .ok_or_else(|| "FFmpeg n'a pas ouvert sa sortie audio.".to_owned())?;
+    let subscription = async {
+        match discovery {
+            Some((ticket, node_id, server)) => {
+                subscribe_with_discovery(&ticket, node_id, stdin, Some(server)).await
+            }
+            None => subscribe(addr, stdin).await,
+        }
+    };
     let (subscription, decoding) = tokio::join!(
-        subscribe(addr, stdin),
+        subscription,
         decode_audio(stdout, output.samples.clone(), output.sample_capacity)
     );
     let status = child
@@ -524,9 +550,10 @@ async fn receive_audio(
 
 async fn run_viewer_audio(
     addr: std::net::SocketAddr,
+    discovery: Option<(Ticket, [u8; 32], std::net::SocketAddr)>,
     event_tx: Sender<BackendEvent>,
 ) -> Result<(), String> {
-    if let Err(reason) = receive_audio(addr, event_tx.clone()).await {
+    if let Err(reason) = receive_audio(addr, discovery, event_tx.clone()).await {
         send_event(
             &event_tx,
             BackendEvent::BackendError {
@@ -538,10 +565,11 @@ async fn run_viewer_audio(
     Ok(())
 }
 
-fn start_publisher(
+async fn start_publisher(
     source: StreamSource,
     microphone: Option<String>,
     initial_microphone_enabled: bool,
+    discovery_addr: String,
     event_tx: &Sender<BackendEvent>,
     frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
@@ -557,15 +585,33 @@ fn start_publisher(
     } else {
         (None, None)
     };
+    let discovery = parse_discovery_addr(&discovery_addr)?;
     let publisher = match source {
-        StreamSource::VideoFile(path) => Publisher::bind(path, keypair.node_id()),
-        StreamSource::Camera(device) => Publisher::bind_camera(device, keypair.node_id()),
+        StreamSource::VideoFile(path) => {
+            Publisher::bind_with_discovery(path, keypair.node_id(), discovery).await
+        }
+        StreamSource::Camera(device) => {
+            Publisher::bind_camera_with_discovery(device, keypair.node_id(), discovery).await
+        }
     }
     .map_err(|error| format!("Impossible de démarrer le publisher HALO : {error:#}"))?;
     let microphone_available = microphone_stream.is_some();
     let ticket = publisher.ticket().to_owned();
-    let preview_addr = parse_ticket(&ticket)
-        .map_err(|error| format!("Impossible de lire le ticket du publisher : {error:#}"))?;
+    let preview_addr = publisher
+        .local_addr()
+        .map_err(|error| format!("Impossible de lire l'adresse locale du publisher : {error:#}"))?;
+    let preview_addr = if preview_addr.ip().is_unspecified() {
+        std::net::SocketAddr::new(
+            if preview_addr.is_ipv4() {
+                std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+            } else {
+                std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)
+            },
+            preview_addr.port(),
+        )
+    } else {
+        preview_addr
+    };
 
     send_event(
         event_tx,
@@ -595,6 +641,7 @@ fn start_publisher(
 
         let preview_task = receive_video(
             preview_addr,
+            None,
             preview_event_tx,
             frame_tx,
             "Aperçu local".to_owned(),
@@ -647,14 +694,45 @@ fn start_publisher(
     })
 }
 
-fn start_viewer(
+async fn start_viewer(
     ticket: String,
     viewer_name: String,
+    discovery_addr: String,
     event_tx: &Sender<BackendEvent>,
     frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
-    let addr =
-        parse_ticket(ticket.trim()).map_err(|error| format!("Ticket HALO invalide : {error:#}"))?;
+    let decoded_ticket = decode_ticket(ticket.trim())
+        .map_err(|error| format!("Ticket HALO invalide : {error:#}"))?;
+    let discovery = parse_discovery_addr(&discovery_addr)?;
+    let (addr, discovery_session) = match discovery {
+        Some(server) => {
+            let node_id = Keypair::new()
+                .map_err(|error| {
+                    format!("Impossible de créer l'identité HALO du viewer : {error:#}")
+                })?
+                .node_id();
+            let bind = if server.is_ipv4() {
+                "0.0.0.0:0"
+            } else {
+                "[::]:0"
+            };
+            let socket = std::net::UdpSocket::bind(bind).map_err(|error| {
+                format!("Impossible d'ouvrir le socket de rendez-vous : {error}")
+            })?;
+            socket.set_nonblocking(true).map_err(|error| {
+                format!("Impossible de configurer le socket de rendez-vous : {error}")
+            })?;
+            let addr = request_peer_connect(&socket, server, decoded_ticket.node_id)
+                .await
+                .map_err(|error| format!("Échec du rendez-vous halo-discovery : {error:#}"))?;
+            (addr, Some((decoded_ticket, node_id, server)))
+        }
+        None => (
+            parse_ticket(ticket.trim())
+                .map_err(|error| format!("Ticket HALO invalide : {error:#}"))?,
+            None,
+        ),
+    };
 
     let event_tx = event_tx.clone();
     let sender_id = new_chat_sender_id();
@@ -669,8 +747,15 @@ fn start_viewer(
 
     let task = tokio::spawn(async move {
         tokio::try_join!(
-            receive_video(addr, event_tx.clone(), frame_tx, viewer_name, false),
-            run_viewer_audio(addr, event_tx.clone()),
+            receive_video(
+                addr,
+                discovery_session.clone(),
+                event_tx.clone(),
+                frame_tx,
+                viewer_name,
+                false,
+            ),
+            run_viewer_audio(addr, discovery_session, event_tx.clone()),
             run_viewer_chat(addr, chat_author, chat_sender_id, chat_rx, event_tx)
         )
         .map(|_| ())
@@ -798,6 +883,7 @@ pub fn spawn_backend_worker(
                         source,
                         microphone,
                         microphone_enabled,
+                        discovery_addr,
                     })) => {
                         if session_task.is_some() {
                             let _ = event_tx.send(BackendEvent::BackendError {
@@ -811,9 +897,12 @@ pub fn spawn_backend_worker(
                             source,
                             microphone,
                             microphone_enabled,
+                            discovery_addr,
                             &event_tx,
                             frame_tx.clone(),
-                        ) {
+                        )
+                        .await
+                        {
                             Ok(task) => {
                                 session_task = Some(task);
                                 viewer_session = false;
@@ -827,6 +916,7 @@ pub fn spawn_backend_worker(
                     WorkerEvent::Command(Ok(UiCommand::ConnectWithTicket {
                         ticket,
                         viewer_name_hint,
+                        discovery_addr,
                     })) => {
                         if session_task.is_some() {
                             let _ = event_tx.send(BackendEvent::ConnectionFailed {
@@ -836,7 +926,15 @@ pub fn spawn_backend_worker(
                         }
 
                         frame_tx.send_replace(None);
-                        match start_viewer(ticket, viewer_name_hint, &event_tx, frame_tx.clone()) {
+                        match start_viewer(
+                            ticket,
+                            viewer_name_hint,
+                            discovery_addr,
+                            &event_tx,
+                            frame_tx.clone(),
+                        )
+                        .await
+                        {
                             Ok(task) => {
                                 session_task = Some(task);
                                 viewer_session = true;
@@ -917,9 +1015,24 @@ pub fn spawn_backend_worker(
 
 #[cfg(test)]
 mod tests {
-    use super::fill_audio_output;
+    use super::{fill_audio_output, parse_discovery_addr};
     use std::collections::VecDeque;
     use std::sync::Mutex;
+
+    #[test]
+    fn parses_optional_discovery_address() {
+        assert_eq!(parse_discovery_addr("").unwrap(), None);
+        assert_eq!(parse_discovery_addr("  ").unwrap(), None);
+        assert_eq!(
+            parse_discovery_addr("192.0.2.10:4444").unwrap(),
+            Some("192.0.2.10:4444".parse().unwrap())
+        );
+        assert_eq!(
+            parse_discovery_addr("[2001:db8::10]:4444").unwrap(),
+            Some("[2001:db8::10]:4444".parse().unwrap())
+        );
+        assert!(parse_discovery_addr("not-an-address").is_err());
+    }
 
     #[test]
     fn audio_output_consumes_samples_and_fills_missing_samples_with_silence() {

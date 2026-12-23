@@ -65,6 +65,7 @@ pub enum Screen {
 
 pub struct HaloApp {
     pub screen: Screen,
+    pub discovery_addr: String,
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
     pub frame_rx: watch::Receiver<Option<VideoTrack>>,
@@ -82,6 +83,7 @@ impl HaloApp {
     ) -> Self {
         Self {
             screen: Screen::Home,
+            discovery_addr: std::env::var("HALO_DISCOVERY_ADDR").unwrap_or_default(),
             cmd_tx,
             event_rx,
             frame_rx,
@@ -262,18 +264,25 @@ impl eframe::App for HaloApp {
 
         match &mut self.screen {
             Screen::Home => {
-                if let Some(next_screen) = ui::home::render(ctx, &mut self.logo_tex) {
+                if let Some(next_screen) =
+                    ui::home::render(ctx, &mut self.logo_tex, &mut self.discovery_addr)
+                {
                     self.screen = next_screen;
                 }
             }
             Screen::ViewerSetup { .. } => {
-                ui::viewer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+                ui::viewer::render_setup(ctx, &mut self.screen, &self.cmd_tx, &self.discovery_addr);
             }
             Screen::ViewerLive { .. } => {
                 ui::viewer::render_live(ctx, &mut self.screen, &self.cmd_tx);
             }
             Screen::StreamerSetup { .. } => {
-                ui::streamer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+                ui::streamer::render_setup(
+                    ctx,
+                    &mut self.screen,
+                    &self.cmd_tx,
+                    &self.discovery_addr,
+                );
             }
             Screen::StreamerLive { .. } => {
                 ui::streamer::render_live(

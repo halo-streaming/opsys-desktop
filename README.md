@@ -140,14 +140,22 @@ FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’uti
 
 ## Réseau et ticket HALO
 
-Le ticket contient l’adresse IP du publisher. Le Viewer doit pouvoir joindre cette adresse sur le port HALO `4443`.
+Sur l’écran d’accueil, renseigne le champ **Serveur HALO Discovery** avec la même adresse sur le Streamer et le Viewer. Laisse-le vide pour tenter une connexion directe via le ticket. La variable `HALO_DISCOVERY_ADDR` peut aussi préremplir ce champ au lancement.
 
-Le protocole utilise :
+Exemple de préremplissage depuis le terminal :
+
+```bash
+HALO_DISCOVERY_ADDR="[ADRESSE_IPV6_DU_SERVEUR]:4444" cargo run
+```
+
+Le serveur doit prendre en charge les messages `Register` et `ConnectRequest` de HALO. Un serveur qui répond uniquement à `Probe` ne suffit pas pour le rendez-vous peer-to-peer. Il échange les adresses et notifications de connexion; vidéo et audio restent directes entre les participants.
+
+Les connexions HALO utilisent :
 
 - UDP `4443` pour la vidéo HALO sur QUIC ;
 - TCP `4443` pour le chat HALO.
 
-Sur deux ordinateurs, configure le pare-feu du Streamer afin d’autoriser ces connexions. Si les ordinateurs sont sur des réseaux différents, le routeur et le pare-feu réseau doivent également permettre l’accès au Streamer.
+Le serveur de découverte doit être joignable en UDP `4444`. Les participants utilisent UDP `4443` pour QUIC/MoQ et TCP `4443` pour le chat. Le hole punching est UDP; la connexion de chat TCP peut toujours nécessiter une règle de pare-feu ou une route accessible.
 
 Pour choisir explicitement l’adresse IP inscrite dans le ticket :
 
@@ -196,7 +204,8 @@ Vérifie :
 
 - que le Streamer reste lancé ;
 - que le ticket est copié en entier ;
-- que l’adresse IP du ticket est joignable depuis le Viewer ;
+- que Streamer et Viewer utilisent la même adresse de découverte si le rendez-vous est activé ;
+- que le serveur supporte `Register` et `ConnectRequest` ;
 - que le port `4443` est autorisé en UDP et TCP ;
 - que `HALO_PUBLISHER_IP` n’est pas réglé sur `::1` si le Viewer est sur un autre ordinateur.
 

@@ -4,7 +4,12 @@ use crate::ui::{render_chat_panel, render_multi_track_player, theme};
 use eframe::egui::{self, RichText};
 use std::sync::mpsc::Sender;
 
-pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiCommand>) {
+pub fn render_setup(
+    ctx: &egui::Context,
+    screen: &mut Screen,
+    cmd_tx: &Sender<UiCommand>,
+    discovery_addr: &str,
+) {
     let mut go_home = false;
 
     if let Screen::ViewerSetup {
@@ -112,6 +117,7 @@ pub fn render_setup(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<Ui
                                     let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
                                         ticket: ticket_input.trim().to_string(),
                                         viewer_name_hint: viewer_name_hint.trim().to_string(),
+                                        discovery_addr: discovery_addr.trim().to_string(),
                                     });
                                 }
                             });
