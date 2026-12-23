@@ -6,6 +6,15 @@ use eframe::egui::{self, Color32, Margin, RichText, Rounding, Shadow, Stroke, Ve
 
 const LOGO_BYTES: &[u8] = include_bytes!("../../assets/halo_logo_bien.png");
 
+fn discovery_addr_error(discovery_addr: &str) -> Option<&'static str> {
+    let discovery_addr = discovery_addr.trim();
+    if discovery_addr.is_empty() || discovery_addr.parse::<std::net::SocketAddr>().is_ok() {
+        None
+    } else {
+        Some("Adresse invalide. Utilisez hôte:port ou [adresse IPv6]:port.")
+    }
+}
+
 struct CardLayout {
     card_w: f32,
     card_h: f32,
@@ -63,6 +72,7 @@ pub fn render(
     discovery_addr: &mut String,
 ) -> Option<Screen> {
     let mut next_screen = None;
+    let discovery_error = discovery_addr_error(discovery_addr);
     ctx.request_repaint();
 
     egui::CentralPanel::default()
@@ -97,16 +107,33 @@ pub fn render(
                 ui.add_space(12.0);
                 ui.vertical_centered(|ui| {
                     let input_width = avail_w.min(420.0);
-                    ui.label(RichText::new("Serveur HALO Discovery").size(13.0).strong());
+                    ui.label(
+                        RichText::new("Serveur HALO Discovery (facultatif)")
+                            .size(13.0)
+                            .strong(),
+                    );
                     ui.add_sized(
                         [input_width, 34.0],
                         egui::TextEdit::singleline(discovery_addr)
                             .hint_text("[adresse IPv6]:4444 ou adresse IPv4:4444"),
                     );
+                    match discovery_error {
+                        Some(error) => {
+                            ui.colored_label(theme::DANGER, error);
+                        }
+                        None if discovery_addr.trim().is_empty() => {
+                            ui.label(
+                                RichText::new("Vide : connexion directe par ticket.")
+                                    .size(12.0)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        }
+                        None => {}
+                    }
                 });
 
                 let gap = (24.0 * (avail_w / 1100.0).clamp(0.82, 1.08)).clamp(16.0, 32.0);
-                let top_h = 178.0;
+                let top_h = 198.0;
                 let cards_block_h = if is_wide {
                     layout.card_h + 24.0
                 } else {
@@ -121,19 +148,39 @@ pub fn render(
                         ui.allocate_ui(egui::vec2(total_w, 0.0), |ui| {
                             ui.horizontal_top(|ui| {
                                 ui.allocate_ui(egui::vec2(layout.card_w, 0.0), |ui| {
-                                    render_viewer_card(ui, &mut next_screen, &layout);
+                                    render_viewer_card(
+                                        ui,
+                                        &mut next_screen,
+                                        &layout,
+                                        discovery_error.is_none(),
+                                    );
                                 });
                                 ui.add_space(gap);
                                 ui.allocate_ui(egui::vec2(layout.card_w, 0.0), |ui| {
-                                    render_streamer_card(ui, &mut next_screen, &layout);
+                                    render_streamer_card(
+                                        ui,
+                                        &mut next_screen,
+                                        &layout,
+                                        discovery_error.is_none(),
+                                    );
                                 });
                             });
                         });
                     } else {
                         ui.allocate_ui(egui::vec2(layout.card_w, 0.0), |ui| {
-                            render_viewer_card(ui, &mut next_screen, &layout);
+                            render_viewer_card(
+                                ui,
+                                &mut next_screen,
+                                &layout,
+                                discovery_error.is_none(),
+                            );
                             ui.add_space(16.0);
-                            render_streamer_card(ui, &mut next_screen, &layout);
+                            render_streamer_card(
+                                ui,
+                                &mut next_screen,
+                                &layout,
+                                discovery_error.is_none(),
+                            );
                         });
                     }
                 });
@@ -177,7 +224,12 @@ fn action_button<'a>(label: &'a str, accent: Color32, layout: &CardLayout) -> eg
     .min_size(egui::vec2(layout.btn_w, layout.btn_h))
 }
 
-fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layout: &CardLayout) {
+fn render_viewer_card(
+    ui: &mut egui::Ui,
+    next_screen: &mut Option<Screen>,
+    layout: &CardLayout,
+    can_continue: bool,
+) {
     card_frame_sized(layout).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let inner_h = (layout.card_h - layout.inner_pad * 2.0).max(120.0);
@@ -205,7 +257,10 @@ fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layou
                 ui.add_space(remaining);
 
                 if ui
-                    .add(action_button("Rejoindre un stream", theme::HALO_AMBER, layout))
+                    .add_enabled(
+                        can_continue,
+                        action_button("Rejoindre un stream", theme::HALO_AMBER, layout),
+                    )
                     .clicked()
                 {
                     *next_screen = Some(Screen::ViewerSetup {
@@ -220,7 +275,12 @@ fn render_viewer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layou
     });
 }
 
-fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, layout: &CardLayout) {
+fn render_streamer_card(
+    ui: &mut egui::Ui,
+    next_screen: &mut Option<Screen>,
+    layout: &CardLayout,
+    can_continue: bool,
+) {
     card_frame_sized(layout).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let inner_h = (layout.card_h - layout.inner_pad * 2.0).max(120.0);
@@ -248,7 +308,10 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, lay
                 ui.add_space(remaining);
 
                 if ui
-                    .add(action_button("Commencer un stream", theme::HALO_ORANGE, layout))
+                    .add_enabled(
+                        can_continue,
+                        action_button("Commencer un stream", theme::HALO_ORANGE, layout),
+                    )
                     .clicked()
                 {
                     let devices: Vec<CaptureDevice> = discover_connected_devices();
