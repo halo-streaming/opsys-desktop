@@ -23,15 +23,32 @@ pub enum StreamVisibility {
     Public,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamSourceKind {
+    VideoFile,
+    Camera,
+}
+
+#[derive(Debug, Clone)]
+pub enum StreamSource {
+    VideoFile(std::path::PathBuf),
+    Camera(std::path::PathBuf),
+}
+
 #[derive(Debug, Clone)]
 pub enum UiCommand {
     ConnectWithTicket {
         ticket: String,
         viewer_name_hint: String,
+        discovery_addr: String,
     },
     StartStream {
-        video_path: std::path::PathBuf,
+        source: StreamSource,
+        microphone: Option<String>,
+        microphone_enabled: bool,
+        discovery_addr: String,
     },
+    SetMicrophoneEnabled(bool),
     SendChat {
         content: String,
     },
@@ -49,6 +66,11 @@ pub enum BackendEvent {
     StreamStarted {
         ticket: String,
         active_tracks: Vec<VideoTrack>,
+        microphone_available: bool,
+        microphone_enabled: bool,
+    },
+    MicrophoneStateChanged {
+        enabled: bool,
     },
     TrackRemoved(TrackId),
     ChatReceived(ChatMessage),

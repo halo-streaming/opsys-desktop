@@ -1,4 +1,6 @@
-use crate::models::{BackendEvent, ChatMessage, StreamVisibility, TrackId, UiCommand, VideoTrack};
+use crate::models::{
+    BackendEvent, ChatMessage, StreamSourceKind, StreamVisibility, TrackId, UiCommand, VideoTrack,
+};
 use crate::ui;
 use eframe::egui;
 use std::collections::HashMap;
@@ -43,6 +45,10 @@ pub enum Screen {
         share_sources: Vec<crate::ui::system_discovery::ShareSourceOption>,
         selected_share_idx: usize,
         imported_video_path: Option<String>,
+        source_kind: StreamSourceKind,
+        selected_camera: Option<String>,
+        selected_microphone: Option<String>,
+        microphone_enabled: bool,
     },
     StreamerLive {
         visibility: StreamVisibility,
@@ -52,15 +58,20 @@ pub enum Screen {
         textures: HashMap<TrackId, egui::TextureHandle>,
         chat: Vec<ChatMessage>,
         chat_draft: String,
+        microphone_available: bool,
+        microphone_enabled: bool,
     },
 }
 
 pub struct HaloApp {
     pub screen: Screen,
+    pub discovery_addr: String,
     pub cmd_tx: Sender<UiCommand>,
     pub event_rx: Receiver<BackendEvent>,
     pub frame_rx: watch::Receiver<Option<VideoTrack>>,
     pub logo_tex: Option<egui::TextureHandle>,
+    pub microphone_tex: Option<egui::TextureHandle>,
+    pub microphone_muted_tex: Option<egui::TextureHandle>,
     pub backend_error: Option<String>,
 }
 
@@ -72,10 +83,13 @@ impl HaloApp {
     ) -> Self {
         Self {
             screen: Screen::Home,
+            discovery_addr: std::env::var("HALO_DISCOVERY_ADDR").unwrap_or_default(),
             cmd_tx,
             event_rx,
             frame_rx,
             logo_tex: None,
+            microphone_tex: None,
+            microphone_muted_tex: None,
             backend_error: None,
         }
     }
@@ -113,6 +127,8 @@ impl HaloApp {
                 BackendEvent::StreamStarted {
                     ticket,
                     active_tracks,
+                    microphone_available,
+                    microphone_enabled,
                 } => {
                     let visibility = match &self.screen {
                         Screen::StreamerSetup { visibility, .. } => visibility.clone(),
@@ -133,7 +149,17 @@ impl HaloApp {
                         textures,
                         chat: vec![],
                         chat_draft: String::new(),
+                        microphone_available,
+                        microphone_enabled,
                     };
+                }
+                BackendEvent::MicrophoneStateChanged { enabled } => {
+                    if let Screen::StreamerLive {
+                        microphone_enabled, ..
+                    } = &mut self.screen
+                    {
+                        *microphone_enabled = enabled;
+                    }
                 }
                 BackendEvent::TrackRemoved(id) => match &mut self.screen {
                     Screen::ViewerLive {
@@ -215,7 +241,7 @@ impl eframe::App for HaloApp {
             &self.screen,
             Screen::ViewerLive { .. } | Screen::StreamerLive { .. }
         ) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
 
         if let Some(message) = self.backend_error.clone() {
@@ -238,21 +264,34 @@ impl eframe::App for HaloApp {
 
         match &mut self.screen {
             Screen::Home => {
-                if let Some(next_screen) = ui::home::render(ctx, &mut self.logo_tex) {
+                if let Some(next_screen) =
+                    ui::home::render(ctx, &mut self.logo_tex, &mut self.discovery_addr)
+                {
                     self.screen = next_screen;
                 }
             }
             Screen::ViewerSetup { .. } => {
-                ui::viewer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+                ui::viewer::render_setup(ctx, &mut self.screen, &self.cmd_tx, &self.discovery_addr);
             }
             Screen::ViewerLive { .. } => {
                 ui::viewer::render_live(ctx, &mut self.screen, &self.cmd_tx);
             }
             Screen::StreamerSetup { .. } => {
-                ui::streamer::render_setup(ctx, &mut self.screen, &self.cmd_tx);
+                ui::streamer::render_setup(
+                    ctx,
+                    &mut self.screen,
+                    &self.cmd_tx,
+                    &self.discovery_addr,
+                );
             }
             Screen::StreamerLive { .. } => {
-                ui::streamer::render_live(ctx, &mut self.screen, &self.cmd_tx);
+                ui::streamer::render_live(
+                    ctx,
+                    &mut self.screen,
+                    &self.cmd_tx,
+                    &mut self.microphone_tex,
+                    &mut self.microphone_muted_tex,
+                );
             }
         }
     }

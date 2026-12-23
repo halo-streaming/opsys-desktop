@@ -1,5 +1,5 @@
 use crate::app::{CaptureDevice, Screen};
-use crate::models::StreamVisibility;
+use crate::models::{StreamSourceKind, StreamVisibility};
 use crate::ui::system_discovery::{discover_connected_devices, discover_share_sources};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Margin, RichText, Rounding, Shadow, Stroke, Vec2};
@@ -57,7 +57,11 @@ impl CardLayout {
     }
 }
 
-pub fn render(ctx: &egui::Context, logo_tex: &mut Option<egui::TextureHandle>) -> Option<Screen> {
+pub fn render(
+    ctx: &egui::Context,
+    logo_tex: &mut Option<egui::TextureHandle>,
+    discovery_addr: &mut String,
+) -> Option<Screen> {
     let mut next_screen = None;
     ctx.request_repaint();
 
@@ -90,8 +94,19 @@ pub fn render(ctx: &egui::Context, logo_tex: &mut Option<egui::TextureHandle>) -
                     );
                 });
 
+                ui.add_space(12.0);
+                ui.vertical_centered(|ui| {
+                    let input_width = avail_w.min(420.0);
+                    ui.label(RichText::new("Serveur HALO Discovery").size(13.0).strong());
+                    ui.add_sized(
+                        [input_width, 34.0],
+                        egui::TextEdit::singleline(discovery_addr)
+                            .hint_text("[adresse IPv6]:4444 ou adresse IPv4:4444"),
+                    );
+                });
+
                 let gap = (24.0 * (avail_w / 1100.0).clamp(0.82, 1.08)).clamp(16.0, 32.0);
-                let top_h = 125.0;
+                let top_h = 178.0;
                 let cards_block_h = if is_wide {
                     layout.card_h + 24.0
                 } else {
@@ -246,6 +261,10 @@ fn render_streamer_card(ui: &mut egui::Ui, next_screen: &mut Option<Screen>, lay
                         share_sources,
                         selected_share_idx: 0,
                         imported_video_path: None,
+                        source_kind: StreamSourceKind::VideoFile,
+                        selected_camera: None,
+                        selected_microphone: None,
+                        microphone_enabled: false,
                     });
                 }
             });

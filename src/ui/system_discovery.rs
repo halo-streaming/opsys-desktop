@@ -32,17 +32,12 @@ impl ShareSourceOption {
 /// Détecte une caméra et les microphones connectés.
 pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     let mut devices = Vec::new();
-    let mut found_camera = false;
 
     if let Ok(entries) = fs::read_dir("/sys/class/video4linux") {
         let mut camera_entries: Vec<_> = entries.flatten().collect();
         camera_entries.sort_by_key(|entry| entry.file_name());
 
         for entry in camera_entries {
-            if found_camera {
-                break;
-            }
-
             let sys_name = entry.file_name().to_string_lossy().to_string();
             let device_path = format!("/dev/{sys_name}");
 
@@ -68,7 +63,6 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
                 connected: true,
                 enabled: false,
             });
-            found_camera = true;
         }
     }
 
@@ -76,11 +70,11 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
     if let Ok(input_devices) = host.input_devices() {
         let mut seen_microphones = HashSet::new();
 
-        for (index, device) in input_devices.enumerate() {
+        for device in input_devices {
             let label = device
                 .description()
                 .map(|description| description.to_string())
-                .unwrap_or_else(|_| format!("Microphone #{}", index + 1));
+                .unwrap_or_else(|_| "Microphone inconnu".to_owned());
 
             let clean_label = label.trim().trim_end_matches(',').to_string();
             let lower_label = clean_label.to_lowercase();
@@ -98,7 +92,7 @@ pub fn discover_connected_devices() -> Vec<CaptureDevice> {
             }
 
             devices.push(CaptureDevice {
-                id: format!("mic_{index}_{clean_label}"),
+                id: clean_label.clone(),
                 name: clean_label,
                 kind: "Micro".to_string(),
                 connected: true,

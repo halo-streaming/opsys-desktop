@@ -5,12 +5,15 @@ OPSYS Desktop est une application Rust pour publier et regarder des vidéos avec
 ## Fonctionnalités actuelles
 
 - Publier un fichier vidéo depuis l’écran Streamer.
+- Diffuser une caméra Linux compatible V4L2 depuis l’écran Streamer.
+- Sélectionner un microphone avant la diffusion et l’activer au démarrage ou plus tard.
+- Activer ou couper le microphone pendant une diffusion sans interrompre la vidéo.
 - Afficher et copier le ticket HALO de la diffusion.
 - Rejoindre une diffusion depuis l’écran Viewer avec un ticket.
 - Voir la vidéo dans le Viewer et afficher un aperçu local chez le Streamer.
 - Envoyer des messages de chat entre les participants.
 
-Le partage direct de caméra et d’écran n’est pas encore pris en charge par le publisher HALO. La détection des périphériques dans l’interface ne signifie pas qu’ils peuvent déjà être diffusés.
+Le partage d’écran n’est pas encore pris en charge.
 
 ## Prérequis
 
@@ -20,6 +23,8 @@ Le partage direct de caméra et d’écran n’est pas encore pris en charge par
 - Une connexion réseau entre le Streamer et les Viewers.
 - Rust et Cargo, version stable récente. Le crate HALO utilise Rust Edition 2024.
 - FFmpeg, nécessaire à l’encodage et au décodage vidéo.
+- Un périphérique audio d’entrée pour diffuser sa voix et un périphérique de sortie pour l’entendre.
+- Pour la caméra, une caméra V4L2 sous Linux et les droits d’accès à son périphérique (`/dev/video*`).
 - Les bibliothèques système pour compiler l’interface graphique, l’audio et la capture d’écran.
 
 ### Installer les dépendances sur Debian/Ubuntu
@@ -115,12 +120,14 @@ La première compilation télécharge et compile les dépendances Rust ; elle pe
 
 1. Lance OPSYS.
 2. Choisis le mode Streamer.
-3. Sélectionne un fichier vidéo.
-4. Clique sur le bouton de démarrage.
-5. Copie le ticket affiché dans l’application.
-6. Garde OPSYS ouvert pendant toute la diffusion.
+3. Choisis « Fichier vidéo » pour sélectionner un fichier, ou « Caméra (Linux) » pour sélectionner un périphérique V4L2.
+4. Choisis éventuellement un microphone. Il reste coupé par défaut; coche « Activer au démarrage » si tu veux l’activer immédiatement.
+5. Clique sur le bouton de démarrage.
+6. Copie le ticket affiché dans l’application.
+7. Pendant la diffusion, utilise le bouton avec l’icône du microphone sous l’aperçu caméra pour l’activer ou le couper sans reconnecter les spectateurs.
+8. Garde OPSYS ouvert pendant toute la diffusion.
 
-HALO utilise FFmpeg pour préparer la vidéo. Le publisher attend qu’un abonné se connecte avant de commencer l’envoi vidéo.
+HALO utilise FFmpeg pour préparer la vidéo et l’audio. En mode caméra, FFmpeg ouvre le périphérique V4L2 à 640x480 et 30 images/seconde avec des buffers réduits pour limiter la latence. Lorsqu’un microphone sélectionné est coupé, un flux silencieux est envoyé afin que les spectateurs n’aient pas à se reconnecter lorsqu’il est réactivé.
 
 ## Rejoindre une diffusion
 
@@ -129,18 +136,26 @@ HALO utilise FFmpeg pour préparer la vidéo. Le publisher attend qu’un abonn�
 3. Colle le ticket fourni par le Streamer.
 4. Clique sur le bouton de connexion.
 
-FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’utilise pour décoder le flux reçu avant de l’afficher.
+FFmpeg doit également être installé sur l’ordinateur Viewer : OPSYS l’utilise pour décoder la vidéo et l’audio du flux reçu.
 
 ## Réseau et ticket HALO
 
-Le ticket contient l’adresse IP du publisher. Le Viewer doit pouvoir joindre cette adresse sur le port HALO `4443`.
+Sur l’écran d’accueil, renseigne le champ **Serveur HALO Discovery** avec la même adresse sur le Streamer et le Viewer. Laisse-le vide pour tenter une connexion directe via le ticket. La variable `HALO_DISCOVERY_ADDR` peut aussi préremplir ce champ au lancement.
 
-Le protocole utilise :
+Exemple de préremplissage depuis le terminal :
+
+```bash
+HALO_DISCOVERY_ADDR="[ADRESSE_IPV6_DU_SERVEUR]:4444" cargo run
+```
+
+Le serveur doit prendre en charge les messages `Register` et `ConnectRequest` de HALO. Un serveur qui répond uniquement à `Probe` ne suffit pas pour le rendez-vous peer-to-peer. Il échange les adresses et notifications de connexion; vidéo et audio restent directes entre les participants.
+
+Les connexions HALO utilisent :
 
 - UDP `4443` pour la vidéo HALO sur QUIC ;
 - TCP `4443` pour le chat HALO.
 
-Sur deux ordinateurs, configure le pare-feu du Streamer afin d’autoriser ces connexions. Si les ordinateurs sont sur des réseaux différents, le routeur et le pare-feu réseau doivent également permettre l’accès au Streamer.
+Le serveur de découverte doit être joignable en UDP `4444`. Les participants utilisent UDP `4443` pour QUIC/MoQ et TCP `4443` pour le chat. Le hole punching est UDP; la connexion de chat TCP peut toujours nécessiter une règle de pare-feu ou une route accessible.
 
 Pour choisir explicitement l’adresse IP inscrite dans le ticket :
 
@@ -189,7 +204,8 @@ Vérifie :
 
 - que le Streamer reste lancé ;
 - que le ticket est copié en entier ;
-- que l’adresse IP du ticket est joignable depuis le Viewer ;
+- que Streamer et Viewer utilisent la même adresse de découverte si le rendez-vous est activé ;
+- que le serveur supporte `Register` et `ConnectRequest` ;
 - que le port `4443` est autorisé en UDP et TCP ;
 - que `HALO_PUBLISHER_IP` n’est pas réglé sur `::1` si le Viewer est sur un autre ordinateur.
 
