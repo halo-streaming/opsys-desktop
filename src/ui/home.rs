@@ -268,6 +268,7 @@ fn render_viewer_card(
                         viewer_name_hint: String::new(),
                         connecting: false,
                         connection_status: String::new(),
+                        chat_unavailable_reason: None,
                         error_popup: None,
                     });
                 }

@@ -1,6 +1,6 @@
 use crate::app::Screen;
 use crate::models::UiCommand;
-use crate::ui::{render_chat_panel, render_multi_track_player, theme};
+use crate::ui::{render_multi_track_player, theme};
 use eframe::egui::{self, RichText};
 use std::sync::mpsc::Sender;
 
@@ -17,6 +17,7 @@ pub fn render_setup(
         viewer_name_hint,
         connecting,
         connection_status,
+        chat_unavailable_reason,
         error_popup,
     } = screen
     {
@@ -96,6 +97,14 @@ pub fn render_setup(
                                         .hint_text("Ex: Jean"),
                                 );
 
+                                if let Some(reason) = chat_unavailable_reason {
+                                    ui.add_space(10.0);
+                                    ui.colored_label(
+                                        theme::DANGER,
+                                        format!("Chat indisponible : {reason}"),
+                                    );
+                                }
+
                                 ui.add_space(22.0);
                                 let btn_label = if *connecting {
                                     "Connexion au pair..."
@@ -158,6 +167,7 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
         textures,
         chat,
         chat_draft,
+        chat_unavailable_reason,
     } = screen
     {
         egui::TopBottomPanel::top("viewer_top").show(ctx, |ui| {
@@ -184,14 +194,26 @@ pub fn render_live(ctx: &egui::Context, screen: &mut Screen, cmd_tx: &Sender<UiC
             egui::SidePanel::right("viewer_chat_side")
                 .exact_width(chat_w)
                 .show(ctx, |ui| {
-                    render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                    crate::ui::render_chat_panel_with_status(
+                        ui,
+                        chat,
+                        chat_draft,
+                        cmd_tx,
+                        chat_unavailable_reason.as_deref(),
+                    );
                 });
         } else {
             let chat_h = (screen_rect.height() * 0.34).clamp(170.0, 260.0);
             egui::TopBottomPanel::bottom("viewer_chat_bottom")
                 .exact_height(chat_h)
                 .show(ctx, |ui| {
-                    render_chat_panel(ui, chat, chat_draft, cmd_tx);
+                    crate::ui::render_chat_panel_with_status(
+                        ui,
+                        chat,
+                        chat_draft,
+                        cmd_tx,
+                        chat_unavailable_reason.as_deref(),
+                    );
                 });
         }
 

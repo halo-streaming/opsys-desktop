@@ -60,6 +60,9 @@ pub enum BackendEvent {
     ViewerConnectionProgress {
         message: String,
     },
+    ViewerChatUnavailable {
+        reason: String,
+    },
     ConnectionFailed {
         reason: String,
     },

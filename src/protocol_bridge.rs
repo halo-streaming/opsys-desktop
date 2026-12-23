@@ -821,6 +821,21 @@ async fn run_viewer_chat(
     addr: std::net::SocketAddr,
     author: String,
     sender_id: String,
+    outgoing: mpsc::Receiver<String>,
+    event_tx: Sender<BackendEvent>,
+) -> Result<(), String> {
+    if let Err(reason) =
+        run_viewer_chat_session(addr, author, sender_id, outgoing, event_tx.clone()).await
+    {
+        let _ = event_tx.send(BackendEvent::ViewerChatUnavailable { reason });
+    }
+    Ok(())
+}
+
+async fn run_viewer_chat_session(
+    addr: std::net::SocketAddr,
+    author: String,
+    sender_id: String,
     mut outgoing: mpsc::Receiver<String>,
     event_tx: Sender<BackendEvent>,
 ) -> Result<(), String> {
@@ -1048,7 +1063,8 @@ pub fn spawn_backend_worker(
 
 #[cfg(test)]
 mod tests {
-    use super::{fill_audio_output, parse_discovery_addr};
+    use super::{fill_audio_output, parse_discovery_addr, run_viewer_chat};
+    use crate::models::BackendEvent;
     use std::collections::VecDeque;
     use std::sync::Mutex;
 
@@ -1065,6 +1081,27 @@ mod tests {
             Some("[2001:db8::10]:4444".parse().unwrap())
         );
         assert!(parse_discovery_addr("not-an-address").is_err());
+    }
+
+    #[tokio::test]
+    async fn viewer_chat_connection_failure_does_not_fail_the_session_task() {
+        let (event_tx, event_rx) = std::sync::mpsc::channel();
+        let (_chat_tx, chat_rx) = tokio::sync::mpsc::channel(1);
+
+        run_viewer_chat(
+            "127.0.0.1:0".parse().unwrap(),
+            "Viewer".to_owned(),
+            "viewer-id".to_owned(),
+            chat_rx,
+            event_tx,
+        )
+        .await
+        .unwrap();
+
+        assert!(matches!(
+            event_rx.try_recv().unwrap(),
+            BackendEvent::ViewerChatUnavailable { .. }
+        ));
     }
 
     #[test]

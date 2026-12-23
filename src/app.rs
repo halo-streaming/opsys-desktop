@@ -30,6 +30,7 @@ pub enum Screen {
         viewer_name_hint: String,
         connecting: bool,
         connection_status: String,
+        chat_unavailable_reason: Option<String>,
         error_popup: Option<String>,
     },
     ViewerLive {
@@ -38,6 +39,7 @@ pub enum Screen {
         textures: HashMap<TrackId, egui::TextureHandle>,
         chat: Vec<ChatMessage>,
         chat_draft: String,
+        chat_unavailable_reason: Option<String>,
     },
     StreamerSetup {
         visibility: StreamVisibility,
@@ -118,6 +120,13 @@ impl HaloApp {
                     }
                 }
                 BackendEvent::ViewerConnected { initial_tracks } => {
+                    let chat_unavailable_reason = match &self.screen {
+                        Screen::ViewerSetup {
+                            chat_unavailable_reason,
+                            ..
+                        } => chat_unavailable_reason.clone(),
+                        _ => None,
+                    };
                     let first_id = initial_tracks.first().map(|t| t.id.clone());
                     let mut tracks = HashMap::new();
                     let mut textures = HashMap::new();
@@ -131,8 +140,20 @@ impl HaloApp {
                         textures,
                         chat: vec![],
                         chat_draft: String::new(),
+                        chat_unavailable_reason,
                     };
                 }
+                BackendEvent::ViewerChatUnavailable { reason } => match &mut self.screen {
+                    Screen::ViewerSetup {
+                        chat_unavailable_reason,
+                        ..
+                    }
+                    | Screen::ViewerLive {
+                        chat_unavailable_reason,
+                        ..
+                    } => *chat_unavailable_reason = Some(reason),
+                    _ => {}
+                },
                 BackendEvent::StreamStarted {
                     ticket,
                     active_tracks,
@@ -197,6 +218,7 @@ impl HaloApp {
                         viewer_name_hint: String::new(),
                         connecting: false,
                         connection_status: String::new(),
+                        chat_unavailable_reason: None,
                         error_popup: Some(reason),
                     };
                 }

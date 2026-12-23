@@ -15,6 +15,16 @@ pub fn render_chat_panel(
     chat_draft: &mut String,
     cmd_tx: &Sender<UiCommand>,
 ) {
+    render_chat_panel_with_status(ui, chat, chat_draft, cmd_tx, None);
+}
+
+pub fn render_chat_panel_with_status(
+    ui: &mut egui::Ui,
+    chat: &[ChatMessage],
+    chat_draft: &mut String,
+    cmd_tx: &Sender<UiCommand>,
+    unavailable_reason: Option<&str>,
+) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("Tchat")
@@ -31,45 +41,51 @@ pub fn render_chat_panel(
         });
     });
     ui.add_space(4.0);
+    if let Some(reason) = unavailable_reason {
+        ui.colored_label(theme::DANGER, format!("Chat indisponible : {reason}"));
+        ui.add_space(4.0);
+    }
     ui.separator();
 
-    egui::TopBottomPanel::bottom("opsys_chat_input_bar")
-        .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 6.0)))
-        .show_inside(ui, |ui| {
-            ui.separator();
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let send_btn = egui::Button::new(
-                    egui::RichText::new("Envoyer")
-                        .strong()
-                        .size(12.0)
-                        .color(egui::Color32::from_rgb(14, 10, 6)),
-                )
-                .fill(theme::HALO_AMBER)
-                .rounding(egui::Rounding::same(8.0))
-                .min_size(egui::vec2(58.0, 28.0));
+    ui.add_enabled_ui(unavailable_reason.is_none(), |ui| {
+        egui::TopBottomPanel::bottom("opsys_chat_input_bar")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 6.0)))
+            .show_inside(ui, |ui| {
+                ui.separator();
+                ui.add_space(4.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let send_btn = egui::Button::new(
+                        egui::RichText::new("Envoyer")
+                            .strong()
+                            .size(12.0)
+                            .color(egui::Color32::from_rgb(14, 10, 6)),
+                    )
+                    .fill(theme::HALO_AMBER)
+                    .rounding(egui::Rounding::same(8.0))
+                    .min_size(egui::vec2(58.0, 28.0));
 
-                let send_clicked = ui.add(send_btn).clicked();
+                    let send_clicked = ui.add(send_btn).clicked();
 
-                let response = ui.add_sized(
-                    [ui.available_width(), 28.0],
-                    egui::TextEdit::singleline(chat_draft)
-                        .char_limit(512)
-                        .margin(egui::Margin::symmetric(8.0, 5.0))
-                        .hint_text("Message..."),
-                );
+                    let response = ui.add_sized(
+                        [ui.available_width(), 28.0],
+                        egui::TextEdit::singleline(chat_draft)
+                            .char_limit(512)
+                            .margin(egui::Margin::symmetric(8.0, 5.0))
+                            .hint_text("Message..."),
+                    );
 
-                let enter_pressed =
-                    response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let enter_pressed =
+                        response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-                if (send_clicked || enter_pressed) && !chat_draft.trim().is_empty() {
-                    let content = chat_draft.trim().to_string();
-                    chat_draft.clear();
-                    let _ = cmd_tx.send(UiCommand::SendChat { content });
-                    response.request_focus();
-                }
+                    if (send_clicked || enter_pressed) && !chat_draft.trim().is_empty() {
+                        let content = chat_draft.trim().to_string();
+                        chat_draft.clear();
+                        let _ = cmd_tx.send(UiCommand::SendChat { content });
+                        response.request_focus();
+                    }
+                });
             });
-        });
+    });
 
     egui::ScrollArea::vertical()
         .id_salt("opsys_chat_scroll")
@@ -80,16 +96,24 @@ pub fn render_chat_panel(
             if chat.is_empty() {
                 ui.add_space(16.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(
-                        RichText::new("Aucun message pour le moment")
-                            .size(13.0)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    ui.label(
-                        RichText::new("Démarrez la conversation ci-dessous.")
-                            .size(12.0)
-                            .color(theme::TEXT_MUTED.linear_multiply(0.75)),
-                    );
+                    if unavailable_reason.is_some() {
+                        ui.label(
+                            RichText::new("Le chat est désactivé pour cette connexion.")
+                                .size(12.5)
+                                .color(theme::TEXT_MUTED),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new("Aucun message pour le moment")
+                                .size(13.0)
+                                .color(theme::TEXT_MUTED),
+                        );
+                        ui.label(
+                            RichText::new("Démarrez la conversation ci-dessous.")
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED.linear_multiply(0.75)),
+                        );
+                    }
                 });
             }
 
