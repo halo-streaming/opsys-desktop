@@ -2,9 +2,8 @@ name: Rust
 
 on:
   push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -21,7 +20,7 @@ jobs:
     - uses: actions/checkout@v4
       with:
         repository: halo-streaming/halo
-        ref: ui/chat
+        ref: b60290a1a5705a4f99fbcefab109421486834a4a
         path: halo
     - name: Cache Rust dependencies
       uses: actions/cache@v4

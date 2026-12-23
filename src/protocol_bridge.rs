@@ -1063,9 +1063,12 @@ pub fn spawn_backend_worker(
 
 #[cfg(test)]
 mod tests {
-    use super::{fill_audio_output, parse_discovery_addr, run_viewer_chat};
+    use super::{
+        fill_audio_output, parse_discovery_addr, queue_microphone_samples, run_viewer_chat,
+    };
     use crate::models::BackendEvent;
     use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
 
     #[test]
@@ -1102,6 +1105,27 @@ mod tests {
             event_rx.try_recv().unwrap(),
             BackendEvent::ViewerChatUnavailable { .. }
         ));
+    }
+
+    #[test]
+    fn muted_microphone_sends_silence_and_can_be_reenabled() {
+        let (sample_tx, mut sample_rx) = tokio::sync::mpsc::channel(1);
+        let enabled = AtomicBool::new(true);
+        let convert = |sample: f32| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+
+        queue_microphone_samples(&[0.5_f32, -0.5], &sample_tx, &enabled, convert);
+        assert_eq!(
+            sample_rx.try_recv().unwrap(),
+            vec![convert(0.5), convert(-0.5)]
+        );
+
+        enabled.store(false, Ordering::Relaxed);
+        queue_microphone_samples(&[0.5_f32, -0.5], &sample_tx, &enabled, convert);
+        assert_eq!(sample_rx.try_recv().unwrap(), vec![0, 0]);
+
+        enabled.store(true, Ordering::Relaxed);
+        queue_microphone_samples(&[0.25_f32], &sample_tx, &enabled, convert);
+        assert_eq!(sample_rx.try_recv().unwrap(), vec![convert(0.25)]);
     }
 
     #[test]

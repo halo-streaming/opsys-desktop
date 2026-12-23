@@ -328,3 +328,84 @@ impl eframe::App for HaloApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{HaloApp, Screen};
+    use crate::models::{BackendEvent, TrackId};
+    use std::collections::HashMap;
+    use std::sync::mpsc;
+    use tokio::sync::watch;
+
+    fn make_app() -> (HaloApp, mpsc::Sender<BackendEvent>) {
+        let (cmd_tx, _) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
+        let (_frame_tx, frame_rx) = watch::channel(None);
+        (HaloApp::new(cmd_tx, event_rx, frame_rx), event_tx)
+    }
+
+    fn viewer_setup() -> Screen {
+        Screen::ViewerSetup {
+            ticket_input: String::new(),
+            viewer_name_hint: String::new(),
+            connecting: true,
+            connection_status: "Connexion".to_owned(),
+            chat_unavailable_reason: None,
+            error_popup: None,
+        }
+    }
+
+    #[test]
+    fn chat_unavailable_before_first_video_frame_survives_viewer_transition() {
+        let (mut app, event_tx) = make_app();
+        app.screen = viewer_setup();
+        event_tx
+            .send(BackendEvent::ViewerChatUnavailable {
+                reason: "TCP refusé".to_owned(),
+            })
+            .unwrap();
+        event_tx
+            .send(BackendEvent::ViewerConnected {
+                initial_tracks: vec![],
+            })
+            .unwrap();
+
+        app.process_backend_events(&egui::Context::default());
+
+        match app.screen {
+            Screen::ViewerLive {
+                chat_unavailable_reason,
+                ..
+            } => assert_eq!(chat_unavailable_reason.as_deref(), Some("TCP refusé")),
+            _ => panic!("viewer should enter the live screen"),
+        }
+    }
+
+    #[test]
+    fn chat_unavailable_after_viewer_connect_updates_live_state() {
+        let (mut app, event_tx) = make_app();
+        app.screen = Screen::ViewerLive {
+            selected_track: None,
+            tracks: HashMap::<TrackId, crate::models::VideoTrack>::new(),
+            textures: HashMap::new(),
+            chat: vec![],
+            chat_draft: String::new(),
+            chat_unavailable_reason: None,
+        };
+        event_tx
+            .send(BackendEvent::ViewerChatUnavailable {
+                reason: "Chat déconnecté".to_owned(),
+            })
+            .unwrap();
+
+        app.process_backend_events(&egui::Context::default());
+
+        match app.screen {
+            Screen::ViewerLive {
+                chat_unavailable_reason,
+                ..
+            } => assert_eq!(chat_unavailable_reason.as_deref(), Some("Chat déconnecté")),
+            _ => panic!("viewer should remain on the live screen"),
+        }
+    }
+}

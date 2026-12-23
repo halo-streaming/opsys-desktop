@@ -277,6 +277,20 @@ fn render_viewer_card(
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::discovery_addr_error;
+
+    #[test]
+    fn discovery_address_validation_accepts_empty_ipv4_and_ipv6() {
+        assert_eq!(discovery_addr_error(""), None);
+        assert_eq!(discovery_addr_error("  "), None);
+        assert_eq!(discovery_addr_error("192.0.2.1:4444"), None);
+        assert_eq!(discovery_addr_error("[2001:db8::1]:4444"), None);
+        assert!(discovery_addr_error("not-an-address").is_some());
+    }
+}
+
 fn render_streamer_card(
     ui: &mut egui::Ui,
     next_screen: &mut Option<Screen>,
