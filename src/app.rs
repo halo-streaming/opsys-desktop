@@ -29,6 +29,7 @@ pub enum Screen {
         ticket_input: String,
         viewer_name_hint: String,
         connecting: bool,
+        connection_status: String,
         error_popup: Option<String>,
     },
     ViewerLive {
@@ -97,6 +98,14 @@ impl HaloApp {
     fn process_backend_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.event_rx.try_recv() {
             match event {
+                BackendEvent::ViewerConnectionProgress { message } => {
+                    if let Screen::ViewerSetup {
+                        connection_status, ..
+                    } = &mut self.screen
+                    {
+                        *connection_status = message;
+                    }
+                }
                 BackendEvent::ConnectionFailed { reason } => {
                     if let Screen::ViewerSetup {
                         connecting,
@@ -187,6 +196,7 @@ impl HaloApp {
                         ticket_input: String::new(),
                         viewer_name_hint: String::new(),
                         connecting: false,
+                        connection_status: String::new(),
                         error_popup: Some(reason),
                     };
                 }

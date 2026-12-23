@@ -57,6 +57,9 @@ pub enum UiCommand {
 
 #[derive(Debug, Clone)]
 pub enum BackendEvent {
+    ViewerConnectionProgress {
+        message: String,
+    },
     ConnectionFailed {
         reason: String,
     },

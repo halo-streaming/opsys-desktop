@@ -701,11 +701,23 @@ async fn start_viewer(
     event_tx: &Sender<BackendEvent>,
     frame_tx: watch::Sender<Option<VideoTrack>>,
 ) -> Result<SessionTask, String> {
+    send_event(
+        event_tx,
+        BackendEvent::ViewerConnectionProgress {
+            message: "Vérification du ticket HALO…".to_owned(),
+        },
+    )?;
     let decoded_ticket = decode_ticket(ticket.trim())
         .map_err(|error| format!("Ticket HALO invalide : {error:#}"))?;
     let discovery = parse_discovery_addr(&discovery_addr)?;
     let (addr, discovery_session) = match discovery {
         Some(server) => {
+            send_event(
+                event_tx,
+                BackendEvent::ViewerConnectionProgress {
+                    message: "Recherche du publisher via HALO Discovery…".to_owned(),
+                },
+            )?;
             let node_id = Keypair::new()
                 .map_err(|error| {
                     format!("Impossible de créer l'identité HALO du viewer : {error:#}")
@@ -725,14 +737,35 @@ async fn start_viewer(
             let addr = request_peer_connect(&socket, server, decoded_ticket.node_id)
                 .await
                 .map_err(|error| format!("Échec du rendez-vous halo-discovery : {error:#}"))?;
+            send_event(
+                event_tx,
+                BackendEvent::ViewerConnectionProgress {
+                    message: "Pair trouvé; établissement de la connexion directe…".to_owned(),
+                },
+            )?;
             (addr, Some((decoded_ticket, node_id, server)))
         }
-        None => (
-            parse_ticket(ticket.trim())
-                .map_err(|error| format!("Ticket HALO invalide : {error:#}"))?,
-            None,
-        ),
+        None => {
+            send_event(
+                event_tx,
+                BackendEvent::ViewerConnectionProgress {
+                    message: "Connexion directe au publisher…".to_owned(),
+                },
+            )?;
+            (
+                parse_ticket(ticket.trim())
+                    .map_err(|error| format!("Ticket HALO invalide : {error:#}"))?,
+                None,
+            )
+        }
     };
+
+    send_event(
+        event_tx,
+        BackendEvent::ViewerConnectionProgress {
+            message: "Ouverture des flux vidéo, audio et chat…".to_owned(),
+        },
+    )?;
 
     let event_tx = event_tx.clone();
     let sender_id = new_chat_sender_id();

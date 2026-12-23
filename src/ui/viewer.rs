@@ -16,6 +16,7 @@ pub fn render_setup(
         ticket_input,
         viewer_name_hint,
         connecting,
+        connection_status,
         error_popup,
     } = screen
     {
@@ -54,7 +55,7 @@ pub fn render_setup(
                     let avail_h = ui.available_height();
                     let card_w = (avail_w - 32.0).clamp(260.0, 460.0);
 
-                    let est_card_h = 350.0;
+                    let est_card_h = 390.0;
                     let top_space = ((avail_h - est_card_h) * 0.5).max(12.0);
 
                     ui.vertical_centered(|ui| {
@@ -114,10 +115,23 @@ pub fn render_setup(
                                     .clicked()
                                 {
                                     *connecting = true;
+                                    *connection_status = "Préparation de la connexion…".to_owned();
                                     let _ = cmd_tx.send(UiCommand::ConnectWithTicket {
                                         ticket: ticket_input.trim().to_string(),
                                         viewer_name_hint: viewer_name_hint.trim().to_string(),
                                         discovery_addr: discovery_addr.trim().to_string(),
+                                    });
+                                }
+
+                                if *connecting {
+                                    ui.add_space(10.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label(
+                                            RichText::new(connection_status.as_str())
+                                                .size(12.5)
+                                                .color(theme::TEXT_MUTED),
+                                        );
                                     });
                                 }
                             });

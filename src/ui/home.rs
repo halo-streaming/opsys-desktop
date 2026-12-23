@@ -267,6 +267,7 @@ fn render_viewer_card(
                         ticket_input: String::new(),
                         viewer_name_hint: String::new(),
                         connecting: false,
+                        connection_status: String::new(),
                         error_popup: None,
                     });
                 }
